@@ -1,4 +1,6 @@
-FROM python:3.10-slim
+# Phase 2 of the Python 3.14 migration: django-allauth 65 requires Python >= 3.11,
+# so the floor moved from 3.10 to 3.12. Phase 3 flips this to python:3.14-slim.
+FROM python:3.12-slim
 
 # Install system dependencies including GDAL
 RUN apt-get update && apt-get install -y \

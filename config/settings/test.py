@@ -6,15 +6,15 @@ from .base import *  # noqa
 
 DEBUG = True
 
-# Tests never run collectstatic, but the inherited
-# CompressedManifestStaticFilesStorage requires a staticfiles manifest, which makes
-# every {% static %} reference in the admin templates raise
-# ValueError("Missing staticfiles manifest entry ...").
-# NOTE: on Django >= 5.0, STORAGES and STATICFILES_STORAGE are mutually exclusive
-# (setting both raises ImproperlyConfigured), so this must override
-# STATICFILES_STORAGE by name while base.py still sets the legacy setting.
-# Phase 2 of the Python 3.14 migration converts base.py to STORAGES.
-STATICFILES_STORAGE = "django.contrib.staticfiles.storage.StaticFilesStorage"
+# Tests never run collectstatic, but WhiteNoise's CompressedManifestStaticFilesStorage
+# requires a staticfiles manifest, which makes every {% static %} reference in the
+# admin templates raise ValueError("Missing staticfiles manifest entry ...").
+# base.py now defines STORAGES (Django 5.1 removed STATICFILES_STORAGE), so the
+# mapping is overridden here rather than the legacy setting.
+STORAGES = {
+    **STORAGES,
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
 # Use pysqlite3 for better spatialite support in tests
 import sys

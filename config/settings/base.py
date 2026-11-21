@@ -73,8 +73,7 @@ LANGUAGE_CODE = "en-us"
 SITE_ID = 1
 # https://docs.djangoproject.com/en/dev/ref/settings/#use-i18n
 USE_I18N = True
-# https://docs.djangoproject.com/en/dev/ref/settings/#use-l10n
-USE_L10N = True
+# NOTE: USE_L10N was removed in Django 5.0 (localisation is always on).
 # https://docs.djangoproject.com/en/dev/ref/settings/#use-tz
 USE_TZ = False
 
@@ -99,7 +98,11 @@ INSTALLED_APPS = [
     "allauth",
     "allauth.account",
     "allauth.socialaccount",
-    "allauth.socialaccount.providers.openid",
+    # NOTE: the OpenID provider was dropped with django-allauth 65. It is the only
+    # thing in the tree that needs the python3-openid package, which allauth 65 no
+    # longer declares as a dependency, so keeping it broke Django startup with
+    # ModuleNotFoundError: No module named 'openid'. This project configures no
+    # social provider (no SOCIALACCOUNT_PROVIDERS), so nothing is lost.
     "django_rest_passwordreset",
     "siteapps.users",
     "siteapps.socialmedia",
@@ -224,8 +227,14 @@ STATICFILES_FINDERS = [
     "django.contrib.staticfiles.finders.FileSystemFinder",
     "django.contrib.staticfiles.finders.AppDirectoriesFinder",
 ]
-# WhiteNoise will handle all static files
-STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+# WhiteNoise will handle all static files.
+# STATICFILES_STORAGE was removed in Django 5.1 in favour of the STORAGES dict.
+# NOTE: defining STORAGES replaces the whole mapping, so "default" must be
+# listed explicitly or file storage silently falls back to nothing.
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/4.0/ref/settings/#default-auto-field
@@ -236,13 +245,15 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # django-allauth
 # ------------------------------------------------------------------------------
 ACCOUNT_ALLOW_REGISTRATION = env.bool("DJANGO_ACCOUNT_ALLOW_REGISTRATION", False)
-# https://django-allauth.readthedocs.io/en/latest/configuration.html
-ACCOUNT_AUTHENTICATION_METHOD = "email"
-ACCOUNT_EMAIL_REQUIRED = True
+# ACCOUNT_AUTHENTICATION_METHOD, ACCOUNT_EMAIL_REQUIRED and
+# ACCOUNT_USERNAME_REQUIRED were removed in django-allauth 65 and are replaced by
+# ACCOUNT_LOGIN_METHODS and ACCOUNT_SIGNUP_FIELDS. A "*" suffix marks a field as
+# required.
+ACCOUNT_LOGIN_METHODS = {"email"}
+ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
 ACCOUNT_ADAPTER = "siteapps.users.adapters.AccountAdapter"
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
-ACCOUNT_USERNAME_REQUIRED = False
 ACCOUNT_CONFIRM_EMAIL_ON_GET = True
 ACCOUNT_MAX_EMAIL_ADDRESSES = 2
 ACCOUNT_LOGIN_ON_PASSWORD_RESET = True

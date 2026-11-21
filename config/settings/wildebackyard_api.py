@@ -86,18 +86,27 @@ CSRF_COOKIE_SECURE = False
 
 # STORAGES
 # ------------------------------------------------------------------------------
+# django-storages GCS backend settings
 # https://django-storages.readthedocs.io/en/latest/backends/gcloud.html
 GS_BUCKET_NAME = "wildepod-339517-wildebackyard-api-media"
 GS_DEFAULT_ACL = "publicRead"
 GS_FILE_OVERWRITE = False
 GS_LOCATION = "media"
 
-# Use GCS for media files
-DEFAULT_FILE_STORAGE = "siteapps.my_utils.storages.MediaStorage"
-
-# STATIC
-# ------------------------------------------------------------------------------
-STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+# STORAGES replaces DEFAULT_FILE_STORAGE and STATICFILES_STORAGE, both removed in
+# Django 5.1. base.py already points "staticfiles" at WhiteNoise's manifest
+# storage, so only "default" needs overriding here.
+#
+# NOTE: the previous value, "siteapps.my_utils.storages.MediaStorage", referenced a
+# module that does not exist anywhere in this repository - a dangling setting that
+# Django 5.0 would only have failed on if something ever resolved
+# default_storage. Media is uploaded to GCS directly by the views
+# (see siteapps/socialmedia/views.py), not through Django's storage API, so the
+# built-in filesystem storage is the correct default.
+STORAGES = {
+    **STORAGES,
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+}
 
 # ADMIN
 # ------------------------------------------------------------------------------
