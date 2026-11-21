@@ -535,27 +535,6 @@ wheels = [
 ]
 
 [[package]]
-name = "geographiclib"
-version = "2.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/df/78/4892343230a9d29faa1364564e525307a37e54ad776ea62c12129dbba704/geographiclib-2.1.tar.gz", hash = "sha256:6a6545e6262d0ed3522e13c515713718797e37ed8c672c31ad7b249f372ef108", size = 37004, upload-time = "2025-08-21T21:34:26Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/31/b3/802576f2ea5dcb48501bb162e4c7b7b3ca5654a42b2c968ef98a797a4c79/geographiclib-2.1-py3-none-any.whl", hash = "sha256:e2a873b9b9e7fc38721ad73d5f4e6c9ed140d428a339970f505c07056997d40b", size = 40740, upload-time = "2025-08-21T21:34:24.955Z" },
-]
-
-[[package]]
-name = "geopy"
-version = "2.4.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "geographiclib" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/0e/fd/ef6d53875ceab72c1fad22dbed5ec1ad04eb378c2251a6a8024bad890c3b/geopy-2.4.1.tar.gz", hash = "sha256:50283d8e7ad07d89be5cb027338c6365a32044df3ae2556ad3f52f4840b3d0d1", size = 117625, upload-time = "2023-11-23T21:49:32.734Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/e5/15/cf2a69ade4b194aa524ac75112d5caac37414b20a3a03e6865dfe0bd1539/geopy-2.4.1-py3-none-any.whl", hash = "sha256:ae8b4bc5c1131820f4d75fce9d4aaaca0c85189b3aa5d64c3dcaf5e3b7b882a7", size = 125437, upload-time = "2023-11-23T21:49:30.421Z" },
-]
-
-[[package]]
 name = "google-api-core"
 version = "2.25.2"
 source = { registry = "https://pypi.org/simple" }
@@ -928,20 +907,6 @@ wheels = [
 ]
 
 [[package]]
-name = "mssql-django"
-version = "1.4.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "django" },
-    { name = "pyodbc" },
-    { name = "pytz" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/25/00/05350c21b76c0852b88846f153455dedb86410c548f272e0dbf382abc86a/mssql-django-1.4.2.tar.gz", hash = "sha256:430b7e19eaec1396c9ab32abb4d3378fec375fb23bf93f61140fdcaaa7052d6c", size = 81964, upload-time = "2024-03-14T23:41:39.943Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/d8/75/f0aac33faa7438cc32e8b8b6cce5eab8ded36a63464257e7ca98b840cee3/mssql_django-1.4.2-py3-none-any.whl", hash = "sha256:a9934f3fc9a507a7ac5be21ad02109ba5352e56bf17959de7f29bbc5ad97e762", size = 100345, upload-time = "2024-03-14T23:41:38.054Z" },
-]
-
-[[package]]
 name = "oauthlib"
 version = "3.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1233,32 +1198,6 @@ crypto = [
 ]
 
 [[package]]
-name = "pyodbc"
-version = "5.1.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/d5/5b/a93f7017d4df84c3971cf60ee935149f12e0d1e111febc67ba2e23015a79/pyodbc-5.1.0.tar.gz", hash = "sha256:397feee44561a6580be08cedbe986436859563f4bb378f48224655c8e987ea60", size = 115450, upload-time = "2024-02-05T16:53:11.309Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c2/54/63670146ea3b306d32586fe4dd4a476b6d03d00fad9097d49d51889eb0ff/pyodbc-5.1.0-cp310-cp310-macosx_10_9_x86_64.whl", hash = "sha256:02fe9821711a2d14415eaeb4deab471d2c8b7034b107e524e414c0e133c42248", size = 72268, upload-time = "2024-02-05T16:52:22.803Z" },
-    { url = "https://files.pythonhosted.org/packages/0d/6b/10a7f8b873ab992c4b1a132a2c83eba9d9f6c79f522cd4445bd4e07729c0/pyodbc-5.1.0-cp310-cp310-macosx_11_0_arm64.whl", hash = "sha256:2cbdbd019756285dc44bc35238a3ed8dfaa454e8c8b2c3462f1710cfeebfb290", size = 71517, upload-time = "2024-02-05T16:52:24.332Z" },
-    { url = "https://files.pythonhosted.org/packages/ce/fe/826be5cad1f8b343318b7828dc33d4b7550b5c6d9e53336e22ff226c22d0/pyodbc-5.1.0-cp310-cp310-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:84df3bbce9bafe65abd25788d55c9f1da304f6115d70f25758ff8c85f3ce0517", size = 330459, upload-time = "2024-02-05T16:52:25.787Z" },
-    { url = "https://files.pythonhosted.org/packages/a0/ae/72fecdb691ba5b9dcbd499e7b60663bbdcf19c9f6f019aae1e23c7716e83/pyodbc-5.1.0-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:218bb75d4bc67075529a65ce8ec7daeed1d83c33dd7410450fbf68d43d184d28", size = 334686, upload-time = "2024-02-05T16:52:27.901Z" },
-    { url = "https://files.pythonhosted.org/packages/c0/0d/620271f022251740c9ca5e5a2e1a52bfb6bb391976a6cdd60bea20f71b42/pyodbc-5.1.0-cp310-cp310-win32.whl", hash = "sha256:eae576b3b67d21d6f237e18bb5f3df8323a2258f52c3e3afeef79269704072a9", size = 62173, upload-time = "2024-02-05T16:52:29.165Z" },
-    { url = "https://files.pythonhosted.org/packages/88/18/f509547e701a969ba41336a73ba2da36778bbf3e66957ca7e109f3c19c13/pyodbc-5.1.0-cp310-cp310-win_amd64.whl", hash = "sha256:c3b65343557f4c7753204e06f4c82c97ed212a636501f4bc27c5ce0e549eb3e8", size = 68735, upload-time = "2024-02-05T16:52:31.357Z" },
-    { url = "https://files.pythonhosted.org/packages/cf/8d/31183905b2418127a7c5d8c53962a65951c15030494792982e8f7d344a9c/pyodbc-5.1.0-cp311-cp311-macosx_10_9_x86_64.whl", hash = "sha256:aa6f46377da303bf79bcb4b559899507df4b2559f30dcfdf191358ee4b99f3ab", size = 72318, upload-time = "2024-02-05T16:52:32.674Z" },
-    { url = "https://files.pythonhosted.org/packages/a5/2f/32e8845205e7fc31f67d8b01c8906b964bfbf640aa6306aba8e696eeef79/pyodbc-5.1.0-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:b19d7f44cfee89901e482f554a88177e83fae76b03c3f830e0023a195d840220", size = 71553, upload-time = "2024-02-05T16:52:33.89Z" },
-    { url = "https://files.pythonhosted.org/packages/4e/f0/3d09d6898612dd596094ff16369d1e8fce263ddfdbd953de43f2e019c0ee/pyodbc-5.1.0-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:3c36448322f8d6479d87c528cf52401a6ea4f509b9637750b67340382b4e1b40", size = 341923, upload-time = "2024-02-05T16:52:35.357Z" },
-    { url = "https://files.pythonhosted.org/packages/ce/2b/66784180e401f32439657271d863cc066f94b9fba22f416c136759bc9728/pyodbc-5.1.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:1c5e0cb79222aad4b31a3602e39b242683c29c6221a16ed43f45f18fd0b73659", size = 344937, upload-time = "2024-02-05T16:52:37.454Z" },
-    { url = "https://files.pythonhosted.org/packages/ea/44/eff5c10fe6ffffd87e69ab0864e2b6dded037c7ebf602aa22d32d6a0f56c/pyodbc-5.1.0-cp311-cp311-win32.whl", hash = "sha256:92caed9d445815ed3f7e5a1249e29a4600ebc1e99404df81b6ed7671074c9227", size = 62189, upload-time = "2024-02-05T16:52:39.41Z" },
-    { url = "https://files.pythonhosted.org/packages/32/a1/cd1d0d854e3621a13e0364cbe91d56614ae1cebb132a2c2c5755b38b5572/pyodbc-5.1.0-cp311-cp311-win_amd64.whl", hash = "sha256:a1bd14633e91b7a9814f4fd944c9ebb89fb7f1fd4710c4e3999b5ef041536347", size = 68743, upload-time = "2024-02-05T16:52:40.689Z" },
-    { url = "https://files.pythonhosted.org/packages/ad/ca/a95dffabbd52b1fbdde7e54c2995a88df60a40a538cc257c57e0ca2a9a03/pyodbc-5.1.0-cp312-cp312-macosx_10_9_x86_64.whl", hash = "sha256:d3d9cc4af703c4817b6e604315910b0cf5dcb68056d52b25ca072dd59c52dcbc", size = 73192, upload-time = "2024-02-05T16:52:42.439Z" },
-    { url = "https://files.pythonhosted.org/packages/04/0e/3948f989f0f9c123885848a7e931775d1730a1a0263b04531693bfa51650/pyodbc-5.1.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:406b8fa2133a7b6a713aa5187dba2d08cf763b5884606bed77610a7660fdfabe", size = 72227, upload-time = "2024-02-05T16:52:43.592Z" },
-    { url = "https://files.pythonhosted.org/packages/81/65/555af79473f9b5ce70d826303487bc62842f1607b254fc46f12d204a1718/pyodbc-5.1.0-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:f8488c3818f12207650836c5c6f7352f9ff9f56a05a05512145995e497c0bbb1", size = 347181, upload-time = "2024-02-05T16:52:44.927Z" },
-    { url = "https://files.pythonhosted.org/packages/db/41/08495c42ba0430ba74b039537426925cd71a7ff04d094a3a04eb8ca9febe/pyodbc-5.1.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:b0df69e3a500791b70b5748c68a79483b24428e4c16027b56aa0305e95c143a4", size = 352977, upload-time = "2024-02-05T16:52:46.899Z" },
-    { url = "https://files.pythonhosted.org/packages/80/d7/c8563abacf048916bc763f090c7aa88198cfcf60f1faead5c92b66260c3b/pyodbc-5.1.0-cp312-cp312-win32.whl", hash = "sha256:aa4e02d3a9bf819394510b726b25f1566f8b3f0891ca400ad2d4c8b86b535b78", size = 62817, upload-time = "2024-02-05T16:52:48.686Z" },
-    { url = "https://files.pythonhosted.org/packages/71/6e/6b8ec142713bbb8e34da6b73cf281699904823e1a61f9a78b6cbda92301a/pyodbc-5.1.0-cp312-cp312-win_amd64.whl", hash = "sha256:33f4984af38872e7bdec78007a34e4d43ae72bf9d0bae3344e79d9d0db157c0e", size = 69259, upload-time = "2024-02-05T16:52:49.787Z" },
-]
-
-[[package]]
 name = "python-dateutil"
 version = "2.8.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1541,15 +1480,6 @@ wheels = [
 ]
 
 [[package]]
-name = "s2cell"
-version = "1.8.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e6/20/af36f1ea970ac6b1a9acb481d039d433a6f3add736b6a7630e840ac25652/s2cell-1.8.0.tar.gz", hash = "sha256:6ba0f06b2c9fe415259194295ef1e0794e18dafcb84880de5b6fa627c4a8eea8", size = 23404, upload-time = "2024-03-01T23:47:03.043Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/8c/9c/af2c4e20b132c3351a2b026488c4ee2d515732315bc34d9a46f4b6db617b/s2cell-1.8.0-py3-none-any.whl", hash = "sha256:25b488fc8955b7919bc6477c9be38abce7793b70400dd3a1463e858dffb59568", size = 19240, upload-time = "2024-03-01T23:47:01.329Z" },
-]
-
-[[package]]
 name = "setuptools"
 version = "80.10.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1574,6 +1504,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/90/76/437d71068094df0726366574cf3432a4ed754217b436eb7429415cf2d480/sqlparse-0.5.5.tar.gz", hash = "sha256:e20d4a9b0b8585fdf63b10d30066c7c94c5d7a7ec47c889a2d83a3caa93ff28e", size = 120815, upload-time = "2025-12-19T07:17:45.073Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/49/4b/359f28a903c13438ef59ebeee215fb25da53066db67b305c125f1c6d2a25/sqlparse-0.5.5-py3-none-any.whl", hash = "sha256:12a08b3bf3eec877c519589833aed092e2444e68240a3577e8e26148acc7b1ba", size = 46138, upload-time = "2025-12-19T07:17:46.573Z" },
+]
+
+[[package]]
+name = "structlog"
+version = "24.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/d1/ac/87aedb7a9ba52f645b9d29a7f48bb12a5c6b7e204b8137549fbe4754b563/structlog-24.1.0.tar.gz", hash = "sha256:41a09886e4d55df25bdcb9b5c9674bccfab723ff43e0a86a1b7b236be8e57b16", size = 1340948, upload-time = "2024-01-08T09:52:54.24Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ae/5c/c22ca8b8715dd625bbdd6bc7ec87395e29940642d8dff213fad1aa8ce84d/structlog-24.1.0-py3-none-any.whl", hash = "sha256:3f6efe7d25fab6e86f277713c218044669906537bb717c1807a09d46bca0714d", size = 65692, upload-time = "2024-01-08T09:52:50.99Z" },
 ]
 
 [[package]]
@@ -1642,19 +1581,16 @@ dependencies = [
     { name = "djangorestframework" },
     { name = "djangorestframework-api-key" },
     { name = "drf-spectacular" },
-    { name = "geopy" },
     { name = "google-cloud-logging" },
     { name = "google-cloud-storage" },
     { name = "gunicorn" },
-    { name = "mssql-django" },
     { name = "pillow" },
     { name = "psycopg2-binary" },
     { name = "pydantic", extra = ["email"] },
     { name = "pydantic-settings" },
-    { name = "pyodbc" },
     { name = "python-dateutil" },
     { name = "requests" },
-    { name = "s2cell" },
+    { name = "structlog" },
     { name = "whitenoise" },
 ]
 
@@ -1676,19 +1612,16 @@ requires-dist = [
     { name = "djangorestframework", specifier = "==3.14.0" },
     { name = "djangorestframework-api-key", specifier = "==3.1.0" },
     { name = "drf-spectacular", specifier = "==0.27.2" },
-    { name = "geopy", specifier = "==2.4.1" },
     { name = "google-cloud-logging", specifier = "==3.11.3" },
     { name = "google-cloud-storage", specifier = "==2.18.2" },
     { name = "gunicorn", specifier = "==20.1.0" },
-    { name = "mssql-django", specifier = "==1.4.2" },
     { name = "pillow", specifier = "==10.2.0" },
     { name = "psycopg2-binary", specifier = "==2.9.9" },
     { name = "pydantic", extras = ["email"], specifier = "==2.9.2" },
     { name = "pydantic-settings", specifier = "==2.6.1" },
-    { name = "pyodbc", specifier = "==5.1.0" },
     { name = "python-dateutil", specifier = "==2.8.2" },
     { name = "requests", specifier = "==2.27.1" },
-    { name = "s2cell", specifier = "==1.8.0" },
+    { name = "structlog", specifier = "==24.1.0" },
     { name = "whitenoise", specifier = "==6.7.0" },
 ]
 
