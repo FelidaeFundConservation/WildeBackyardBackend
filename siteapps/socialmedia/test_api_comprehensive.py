@@ -7,6 +7,7 @@ Comprehensive tests for SocialMedia API endpoints
 import json
 
 from django.contrib.auth import get_user_model
+from django.contrib.gis.geos import Point
 from django.test import TestCase
 from django.utils import timezone
 from PIL import Image
@@ -541,6 +542,7 @@ class SocialMediaAPITestCase(TestCase):
             geoprivacy="public",
             public_location_latitude=34.0522,
             public_location_longitude=-118.2437,
+            true_location_spatial=Point(-118.2437, 34.0522, srid=4326),
         )
 
         # Create obscured post
@@ -549,8 +551,7 @@ class SocialMediaAPITestCase(TestCase):
             title="Obscured Post",
             encounter_datetime=timezone.now(),
             geoprivacy="obscured",
-            true_location_latitude=34.0522,
-            true_location_longitude=-118.2437,
+            true_location_spatial=Point(-118.2437, 34.0522, srid=4326),
             obfuscation_range_kilometers=10.0,
         )
 
@@ -560,8 +561,7 @@ class SocialMediaAPITestCase(TestCase):
             title="Private Post",
             encounter_datetime=timezone.now(),
             geoprivacy="private",
-            private_location_latitude=34.0522,
-            private_location_longitude=-118.2437,
+            true_location_spatial=Point(-118.2437, 34.0522, srid=4326),
         )
 
         # Get feed and verify response structure

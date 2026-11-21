@@ -4,7 +4,9 @@
 Comprehensive tests for SocialMedia models (Media, TextComment, MediaPost, InappropriateContentReport)
 """
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.gis.geos import Point
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -215,40 +217,47 @@ class MediaPostModelTestCase(TestCase):
         self.assertIn(reply, post.replies.all())
 
     def test_media_post_privacy_settings(self):
-        """Test different privacy settings"""
+        """Test that each privacy setting persists the canonical spatial location"""
+        true_point = Point(-118.0, 34.0, srid=4326)
+
         # Public
         public_post = MediaPost.objects.create(
             created_by=self.user,
             title="Public Post",
             encounter_datetime=timezone.now(),
-            geoprivacy="1",
+            geoprivacy=settings.PRIVACY_SETTING_PUBLIC,
             public_location_latitude=34.0,
             public_location_longitude=-118.0,
+            true_location_spatial=true_point,
         )
-        self.assertEqual(public_post.geoprivacy, "1")
+        self.assertEqual(public_post.geoprivacy, settings.PRIVACY_SETTING_PUBLIC)
 
-        # Obscured
+        # Obscured - the exact location is stored once, in true_location_spatial
         obscured_post = MediaPost.objects.create(
             created_by=self.user,
             title="Obscured Post",
             encounter_datetime=timezone.now(),
-            geoprivacy="2",
-            true_location_latitude=34.0,
-            true_location_longitude=-118.0,
+            geoprivacy=settings.PRIVACY_SETTING_OBSCURED,
+            true_location_spatial=true_point,
             obfuscation_range_kilometers=10.0,
         )
-        self.assertEqual(obscured_post.geoprivacy, "2")
+        self.assertEqual(obscured_post.geoprivacy, settings.PRIVACY_SETTING_OBSCURED)
+        self.assertEqual(obscured_post.true_location_spatial, true_point)
+        self.assertEqual(obscured_post.obfuscation_range_kilometers, 10.0)
 
-        # Private
+        # Private - same canonical store; the privacy transform happens on read
         private_post = MediaPost.objects.create(
             created_by=self.user,
             title="Private Post",
             encounter_datetime=timezone.now(),
-            geoprivacy="3",
-            private_location_latitude=34.0,
-            private_location_longitude=-118.0,
+            geoprivacy=settings.PRIVACY_SETTING_PRIVATE,
+            true_location_spatial=true_point,
         )
-        self.assertEqual(private_post.geoprivacy, "3")
+        self.assertEqual(private_post.geoprivacy, settings.PRIVACY_SETTING_PRIVATE)
+        self.assertEqual(private_post.true_location_spatial, true_point)
+        # No public-facing coordinates are persisted for a private post
+        self.assertIsNone(private_post.public_location_latitude)
+        self.assertIsNone(private_post.public_location_longitude)
 
     def test_media_post_location_data(self):
         """Test storing location-related data"""
