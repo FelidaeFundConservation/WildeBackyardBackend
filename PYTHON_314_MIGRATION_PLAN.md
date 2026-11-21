@@ -68,6 +68,40 @@ harness artifact (fixable by running `collectstatic` or using a non-manifest
 storage in the test settings); 6 are stale tests that must be repaired before
 the suite can serve as a trustworthy migration gate.
 
+### Phase 2 reconnaissance (measured, container-only - repo untouched)
+
+Before starting Phase 2, the target Django stack was installed into a throwaway
+container to size the work. Two runs:
+
+**Run A - Django/DRF/allauth only:** `Django 5.2.19`, `DRF 3.18.3`,
+`allauth 65.19.7` -> result collapsed to **141 failed, 31 passed**. However
+**137 of the 141 were one single systemic error**:
+
+```
+django.db.utils.IntegrityError: UNIQUE constraint failed: users_historicaluser.email
+```
+
+`django-simple-history` 3.5.0 is incompatible with Django 5.2 - it applies a
+UNIQUE constraint to the generated historical model. Also, `pip` reported that
+`mssql-django 1.4.2 requires django<5.1`, i.e. **`mssql-django` would have
+hard-blocked the Django 5.2 upgrade.** Its removal (Phase 1) was a prerequisite,
+not just cleanup.
+
+**Run B - coordinated upgrade:** adding `django-simple-history 3.13.0`,
+`django-model-utils 5.0.0` and `whitenoise >= 6.8` to Run A gave:
+
+```
+6 failed, 165 passed, 1 skipped        <-- BETTER than the 15-failure baseline
+```
+
+The remaining 6 failures are **exactly the pre-existing stale tests** from §3
+(same 3 + 2 + 1 root causes) - none is new, and none is caused by the upgrade.
+The 9 environmental staticfiles failures also disappeared.
+
+**Conclusion:** the Django upgrade is materially *lower* risk than the original
+estimate assumed, and it is net-improving on the test suite. Phases 2-3 should
+be budgeted accordingly.
+
 ### Notable baseline warnings
 
 - `RemovedInDjango51Warning: The STATICFILES_STORAGE setting is deprecated. Use STORAGES instead.`
@@ -175,17 +209,37 @@ serializers and Pydantic schemas under 3.14.
 - [ ] Split `requirements-dev.txt`: drop the `gdal==3.8.4` pin and the
       Jupyter/`djlint` bulk (deferred - see §9)
 
-### Phase 2 - Modernise Django on Python 3.12 - NOT STARTED
+### Phase 2 - Modernise Django on Python 3.12 - RECONNAISSANCE DONE
 
-Largest and highest-risk phase. Keep Python at 3.12 while doing it so the
-interpreter change and the framework change are never in the same commit.
+Keep Python at 3.12 while doing this so the interpreter change and the framework
+change are never in the same commit.
 
+Reconnaissance (§3) reduced this from the highest-risk phase to a low-risk one.
+The verified working version set is:
+
+| Package | From | To (verified in probe) |
+|---------|------|------------------------|
+| `Django` | 5.0.2 | 5.2.19 |
+| `djangorestframework` | 3.14.0 | 3.18.3 |
+| `django-allauth` | 0.61.1 | 65.19.7 |
+| `django-simple-history` | 3.5.0 | 3.13.0 |
+| `django-model-utils` | 4.4.0 | 5.0.0 |
+| `whitenoise` | 6.7.0 | >= 6.8 |
+
+**Must be upgraded together.** `django-simple-history` alone was responsible for
+137 test failures when bumped in isolation; the coordinated set produced only the
+6 pre-existing stale-test failures.
+
+- [x] Measure the upgrade's impact in a throwaway container
 - [ ] Django 5.0.2 -> 5.2.x (>= 5.2.8)
+- [ ] `django-simple-history` -> >= 3.13 **in the same change** (required)
+- [ ] `django-model-utils` -> 5.0, `whitenoise` -> >= 6.8
+- [ ] DRF -> 3.16+ (`dj-rest-auth` must match the allauth version)
 - [ ] Apply the `USE_L10N` / `STORAGES` changes from §5
-- [ ] `django-allauth` -> 65.x + settings renames from §5
-- [ ] DRF -> 3.16+, `drf-spectacular`, `django-simple-history`,
-      `django-model-utils`, `django-storages`, `whitenoise`
-- [ ] Re-run the suite; fix regressions
+- [ ] `django-allauth` -> 65.x + the settings renames from §5 (warnings today,
+      removals later - do it now while it is cheap)
+- [ ] Re-run the suite; expect the 6 stale-test failures to remain until §9 item 7
+      is addressed, and nothing else
 
 ### Phase 3 - Flip the interpreter to 3.14 - NOT STARTED
 
@@ -228,7 +282,9 @@ interpreter change and the framework change are never in the same commit.
 | Risk | Severity | Mitigation |
 |------|----------|-----------|
 | Test suite cannot gate the migration | **High** | Fix 6 stale tests + 9 staticfiles failures; un-gate CI (Phase 5) |
-| Django 5.0.2 cannot run on 3.14 | **High** | Django 5.2.x; scoped in Phase 2 |
+| Django 5.0.2 cannot run on 3.14 | ~~High~~ **Low** | Django 5.2.x - reconnaissance (§3) measured 6 failed / 165 passed, *better* than the baseline |
+| `django-simple-history` must move with Django | **High if missed** | Bump to >= 3.13 **in the same change**. Bumped alone with Django 5.2 it caused 137 failures (`UNIQUE constraint failed: users_historicaluser.email`) |
+| `mssql-django` blocks Django 5.2 | Resolved | Already removed in Phase 1 - it pins `django<5.1` |
 | `psycopg2` 2.9.9 has no 3.14 wheel | **High** | Upgrade to >= 2.9.13 (staying on psycopg2 per decision #4) |
 | PEP 649 deferred annotations | Low-Med | pydantic >= 2.12; exercise serializers |
 | `requests` 2.32 / urllib3 v2 behaviour change | Medium | Audit the 6 files using `requests` |
@@ -286,6 +342,17 @@ Recorded so the intent is not lost. **Not** part of this migration.
 6. **`requirements-dev.txt` test deps are pruned by `uv sync`.** `uv sync` makes
    the environment match the lock exactly, so test tooling installed ad hoc is
    removed. Consider a `[dependency-groups]` / extra for dev tooling.
+7. **6 stale tests block a zero-failure suite.** They reference model fields that
+   were removed by later migrations, so they fail identically before and after
+   the migration:
+   - `socialmedia/test_models_comprehensive.py::MediaPostModelTestCase::test_media_post_privacy_settings`
+   - `socialmedia/test_geo_privacy.py::PrivacyLatLonReturnTestCase::{test_obscured_post_has_true_location, test_private_post_has_private_location}`
+   - `socialmedia/test_spatial.py::ManagementCommandTestCase::{test_populate_spatial_fields_dry_run, test_populate_spatial_fields_from_existing_data}`
+   - `socialmedia/test_api_comprehensive.py::SocialMediaAPITestCase::test_privacy_based_location_return`
+
+   Fix these first: they are the only thing standing between the current suite and
+   0 failures on the *new* stack (measured: 6 failed / 165 passed after the
+   coordinated upgrade, with these being the entire failure set).
 
 ---
 
