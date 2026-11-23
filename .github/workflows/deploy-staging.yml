@@ -216,6 +216,29 @@ jobs:
           # Attempt to collect static files (dummy DB URL not needed for collectstatic)
           python manage.py collectstatic --noinput --settings=config.settings.wildebackyard_api || echo "Static collection skipped"
 
+      - name: "Guard: refuse to deploy to the wrong service"
+        # This step sits in the deploy job deliberately. The job has
+        # `if: ${{ always() }}`, so a failure anywhere upstream does NOT stop it;
+        # the check has to be here to actually gate the deploy below.
+        #
+        # `gcloud app deploy` takes the target service from the yaml's `service:`
+        # field - there is no --service flag - so whatever app.yaml declares is
+        # where the deploy lands, no matter what APP_SERVICE_NAME says.
+        # app.yaml declares `service: wildebackyard-api`, the PRODUCTION service
+        # running config.settings.wildebackyard_api against the
+        # wildebackyard_api_prod database, so deploying it from this workflow
+        # targets production while claiming to deploy staging. Fail loudly.
+        run: |
+          SERVICE=$(python -c "import yaml; print(yaml.safe_load(open('app.yaml')).get('service', ''))")
+          echo "app.yaml targets service: '${SERVICE}'"
+          echo "this workflow deploys:     '${APP_SERVICE_NAME}'"
+          if [ "$SERVICE" != "$APP_SERVICE_NAME" ]; then
+            echo "::error::Refusing to deploy. app.yaml targets '${SERVICE}' but this workflow is for '${APP_SERVICE_NAME}'."
+            echo "To deploy staging, deploy a yaml whose service: is '${APP_SERVICE_NAME}' - see the notes in staging.yaml, which is not deployable yet."
+            exit 1
+          fi
+          echo "✓ deploy target matches APP_SERVICE_NAME"
+
       - name: Deploy to App Engine
         run: |
           gcloud app deploy app.yaml \

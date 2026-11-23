@@ -1,5 +1,30 @@
+# WARNING: this descriptor is NOT deployable as written - see the notes below.
+#
+# The `service` value was `wildebackyard-api`, which is the PRODUCTION service.
+# gcloud takes the target service from the yaml's `service:` field (there is no
+# --service flag), so deploying this file for "staging" -- which is exactly what
+# gcp_deployment/scripts/deploy_gcp.sh does when ENVIRONMENT=staging -- created a
+# new version on the production service running config.settings.staging. It now
+# names the staging service explicitly.
+#
+# Still to reconcile before this file can deploy a working staging environment:
+#
+#   1. runtime/entrypoint are for the retired App Engine *standard* Python 3.10
+#      runtime. The app needs GDAL and ships as a container, so this must become
+#      `runtime: custom` + `env: flex` (mirroring app.yaml) with no `entrypoint`.
+#   2. CLOUD_SQL_DATABASE_URL_STAGING below carries a redacted password and is
+#      therefore unusable; config/settings/staging.py reads that variable and has
+#      no path that takes the password from Secret Manager. The live staging
+#      service instead sets CLOUD_SQL_DATABASE_NAME_STAGING,
+#      CLOUD_SQL_DATABASE_USER_STAGING, STAGING_DB_PASSWORD_SECRET_ID and
+#      STAGING_DB_PASSWORD_SECRET_VERSION, none of which this repository reads.
+#   3. A file whose service is `wildebackyard-api-staging` is also missing, which
+#      is the actual reason .github/workflows/deploy-staging.yml fell back to
+#      deploying app.yaml (and so hit production).
+#
+# Do not deploy this until those are resolved.
 runtime: python310
-service: wildebackyard-api
+service: wildebackyard-api-staging
 instance_class: F2
 entrypoint: gunicorn -t 2400 -b :$PORT config.wsgi.staging:application
 

@@ -1,6 +1,16 @@
 # SPDX-License-Identifier: MIT
 # See LICENSE file in the repository root for full license text.
 from .base import *  # noqa
+from config.secret_manager import get_django_secret_key  # noqa: E402
+
+# SECURITY
+# ------------------------------------------------------------------------------
+# Resolved from the DJANGO_SECRET_KEY environment variable, or from the
+# `django_settings` secret's DJANGO_SECRET_KEY pair when that variable is absent.
+# No default is passed: base.py's public "test-secret-key-change-in-production"
+# would sign sessions with a value anyone can read in this repository.
+SECRET_KEY = get_django_secret_key()
+
 
 # HOSTS CONFIG
 # ------------------------------------------------------------------------------

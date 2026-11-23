@@ -1,0 +1,117 @@
+name: PostGIS Tests
+
+# Validates the suite against a real PostgreSQL + PostGIS server.
+#
+# Why this exists:
+#   * config/settings/test.py (the default suite) uses in-memory SpatiaLite, but
+#     production uses PostGIS, so spatial code is never tested on the engine it
+#     actually ships on.
+#   * pytest.ini sets --no-migrations, so the suite never applies a migration.
+#     That is the layer where the django-simple-history bump previously broke
+#     with "UNIQUE constraint failed: users_historicaluser.email".
+#
+# This job closes both gaps against a throwaway, fully isolated PostgreSQL server
+# supplied by a service container: no Cloud SQL, no credentials, no production
+# access, and nothing that survives the job.
+#
+# The PostgreSQL version is pinned to match the production Cloud SQL instance
+# (wildepoddb is POSTGRES_14) so behaviour does not drift from what is deployed.
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  PYTHON_VERSION: '3.12'
+  DJANGO_SETTINGS_MODULE: config.settings.test_postgis
+  DB_HOST: localhost
+  DB_PORT: '5432'
+  DB_NAME: wildebackyard
+  DB_USER: postgres
+  DB_PASSWORD: postgres
+
+jobs:
+  postgis:
+    name: PostGIS leg (migrations enabled)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgis/postgis:14-3.4
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies (GDAL for GeoDjango, libpq for psycopg2)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdal-bin libgdal-dev libpq-dev
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          # Test tooling is installed explicitly rather than via
+          # requirements-dev.txt, which is not installable as written: it pins
+          # gdal==3.8.4 (which must match the system GDAL) and pulls unrelated
+          # Jupyter tooling. Same pin as the other legs so results are comparable.
+          pip install pytest==8.0.0 pytest-django==4.7.0
+
+      - name: Assert the server really is PostGIS
+        # Fail fast and loudly if the service container is not what we think it is:
+        # a silently non-spatial database would make this leg pass while testing
+        # nothing that matters.
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg2
+
+          conn = psycopg2.connect(
+              host=os.environ["DB_HOST"],
+              port=os.environ["DB_PORT"],
+              user=os.environ["DB_USER"],
+              password=os.environ["DB_PASSWORD"],
+              dbname="postgres",
+          )
+          with conn, conn.cursor() as cur:
+              cur.execute("SELECT version()")
+              print("server:", cur.fetchone()[0])
+              cur.execute("SELECT postgis_full_version()")
+              print("postgis:", cur.fetchone()[0])
+          PY
+
+      - name: Run suite against PostGIS
+        # -o addopts="" clears pytest.ini's "--no-migrations --reuse-db -v" so this
+        # leg applies migrations (pytest-django's default) instead of building the
+        # schema from the models. This job must be able to fail: note the absence of
+        # the "|| echo ..." that build-test-coverage.yml uses.
+        run: |
+          pytest -o addopts="" -p no:cacheprovider --tb=short --junitxml=postgis.xml
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postgis-test-results
+          path: postgis.xml
+          retention-days: 30

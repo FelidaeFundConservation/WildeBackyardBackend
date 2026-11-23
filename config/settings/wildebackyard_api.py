@@ -15,13 +15,20 @@ env = environ.Env(DEBUG=(bool, False))
 
 ROOT_DIR = Path(__file__).resolve(strict=True).parent.parent.parent
 env_file = ROOT_DIR / ".env.gcp_dummy"
-# Create a minimal env dict to prevent Azure lookup
-os.environ.setdefault("DJANGO_SECRET_KEY", "temp-change-me-in-secret-manager")
+
+# NOTE: this module used to call
+#   os.environ.setdefault("DJANGO_SECRET_KEY", "temp-change-me-in-secret-manager")
+# which meant a deployment with no DJANGO_SECRET_KEY silently signed sessions,
+# password-reset tokens and CSRF tokens with a constant that is public in this
+# repository. That made forged session cookies possible against production. The
+# fallback is gone; SECRET_KEY is resolved below and a deploy that cannot resolve
+# a real key now fails loudly.
 
 # Import Google Cloud Logging
 import google.cloud.logging as gcp_logging
 
 from .base import *  # noqa
+from config.secret_manager import get_django_secret_key  # noqa: E402
 
 # HOSTS CONFIG
 # ------------------------------------------------------------------------------
@@ -37,7 +44,10 @@ DEBUG = True
 
 # SECURITY
 # ------------------------------------------------------------------------------
-SECRET_KEY = env.str("DJANGO_SECRET_KEY", default="temp-insecure-key-for-initial-deployment")
+# Resolved at startup from the DJANGO_SECRET_KEY environment variable, or from
+# the `django_settings` secret's DJANGO_SECRET_KEY pair when that variable is
+# absent. No default is passed on purpose: see the note near the top of this file.
+SECRET_KEY = get_django_secret_key()
 
 # https://docs.djangoproject.com/en/dev/ref/settings/#wsgi-application
 WSGI_APPLICATION = "config.wsgi.wildebackyard_api.application"
@@ -114,8 +124,10 @@ ADMIN_URL = "admin/"
 
 # EMAIL
 # ------------------------------------------------------------------------------
-# Use SMTP backend (SendGrid) — inherited from base.py via EMAIL_HOST / EMAIL_HOST_PASSWORD.
-# Requires SENDGRID_API_KEY env var (set in app.yaml).
+# Mail is sent over Mailgun SMTP. EMAIL_HOST / EMAIL_PORT / EMAIL_HOST_USER come
+# from base.py; the password is resolved at runtime from Secret Manager by
+# config.email_backend.SecretBackedSMTPBackend, so it can be rotated without
+# deploying a new version (see config/secret_manager.py).
 
 # ALLAUTH
 # ------------------------------------------------------------------------------

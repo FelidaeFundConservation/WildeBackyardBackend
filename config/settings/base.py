@@ -292,7 +292,10 @@ AUTH_PASSWORD_VALIDATORS = [
 # EMAIL
 # ------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#default-from-email
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+# Custom SMTP backend: it resolves the Mailgun password from Secret Manager at
+# send time, so the credential can be rotated without deploying a new version.
+# See config/email_backend.py and config/secret_manager.py.
+EMAIL_BACKEND = "config.email_backend.SecretBackedSMTPBackend"
 
 DEFAULT_FROM_EMAIL = env(
     "DJANGO_DEFAULT_FROM_EMAIL",
@@ -307,9 +310,26 @@ ACCOUNT_EMAIL_SUBJECT_PREFIX = ""
 # Mailgun SMTP settings
 EMAIL_HOST = "smtp.mailgun.org"
 EMAIL_HOST_USER = "noreply@wildepod.org"
+# Fallback credential only. Where Secret Manager is reachable the password is
+# read from MAILGUN_SMTP_SECRET_ID at send time (see config/secret_manager.py);
+# this environment variable is used for local/CI, and if Secret Manager fails.
 EMAIL_HOST_PASSWORD = env.str("MAILGUN_SMTP_PASSWORD", default="")
 EMAIL_PORT = 587
 EMAIL_USE_TLS = True
+
+
+# SECRET MANAGER
+# ------------------------------------------------------------------------------
+# Credentials that must be rotatable without redeploying a new App Engine
+# version are read at runtime instead of being baked into env_variables.
+# Set SECRET_MANAGER_ENABLED=false to always use the environment variables.
+SECRET_MANAGER_ENABLED = env.bool("SECRET_MANAGER_ENABLED", default=True)
+# App Engine sets GOOGLE_CLOUD_PROJECT automatically.
+GCP_PROJECT_ID = env.str("GCP_PROJECT_ID", default=os.environ.get("GOOGLE_CLOUD_PROJECT", ""))
+# Secret holding the Mailgun SMTP password.
+MAILGUN_SMTP_SECRET_ID = env.str("MAILGUN_SMTP_SECRET_ID", default="mailgun_smtp_password")
+# How long a resolved secret is cached in-process, in seconds.
+SECRET_CACHE_TTL = env.int("SECRET_CACHE_TTL", default=300)
 
 # Mapbox (optional)
 MAPBOX_SECRET_TOKEN = env.str("MAPBOX_SECRET_TOKEN", default=SECRETS.get("MAPBOX-SECRET-TOKEN", None))
