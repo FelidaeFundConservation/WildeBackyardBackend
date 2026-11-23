@@ -210,7 +210,15 @@ jobs:
       - name: Collect static files
         continue-on-error: true
         env:
-          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          # CI-only key, deliberately NOT the production signing key: the
+          # management commands run here (collectstatic, plus the migrate and
+          # createsuperuser steps below) import
+          # config.settings.wildebackyard_api, which requires a non-empty
+          # SECRET_KEY, but none of them sign anything that outlives the job.
+          # The deployed service signs sessions/CSRF/reset tokens with the real
+          # key it resolves at runtime from Secret Manager (config/secret_manager.py),
+          # so handing CI that key would only widen its exposure.
+          DJANGO_SECRET_KEY: ${{ secrets.CI_DJANGO_SECRET_KEY }}
           WILDEBACKYARD_API_DATABASE_URL: "postgres://dummy:dummy@localhost/dummy"
         run: |
           # Attempt to collect static files (dummy DB URL not needed for collectstatic)
@@ -313,7 +321,8 @@ jobs:
 
       - name: Run database migrations
         env:
-          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          # CI-only key; see the note on the Collect static files step.
+          DJANGO_SECRET_KEY: ${{ secrets.CI_DJANGO_SECRET_KEY }}
         run: |
           # Get database password from Google Secret Manager
           DB_PASSWORD=$(gcloud secrets versions access latest --secret="wildebackyard_api_db_password" --project=$GCP_PROJECT_ID)
@@ -342,7 +351,8 @@ jobs:
       - name: Create superuser (if needed)
         continue-on-error: true
         env:
-          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          # CI-only key; see the note on the Collect static files step.
+          DJANGO_SECRET_KEY: ${{ secrets.CI_DJANGO_SECRET_KEY }}
           DJANGO_SUPERUSER_PASSWORD: ${{ secrets.DJANGO_SUPERUSER_PASSWORD }}
         run: |
           # Only for initial setup - will fail if superuser exists
