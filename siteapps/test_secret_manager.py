@@ -6,7 +6,9 @@ These are unit tests: the Secret Manager client is always mocked, so they need n
 credentials and make no network calls.
 """
 
+import importlib
 import os
+import sys
 from unittest.mock import MagicMock, patch
 
 from django.core.exceptions import ImproperlyConfigured
@@ -21,6 +23,7 @@ from config.secret_manager import (
     get_mailgun_smtp_password,
     get_secret,
     get_secret_field,
+    get_secret_for_settings,
 )
 
 # Every test resolves the project from settings, not from the ambient
@@ -405,3 +408,109 @@ class GetDjangoSecretKeyTests(TestCase):
         with patch.dict(os.environ, env, clear=False):
             with self.assertRaises(ImproperlyConfigured):
                 get_django_secret_key(default=None)
+
+
+class GetSecretForSettingsTests(TestCase):
+    """Required settings-time secrets fail loudly when they cannot be resolved."""
+
+    def test_reads_the_configured_secret_version(self):
+        client = fake_client(b"database-password")
+        with patch.dict(
+            os.environ,
+            {
+                "GOOGLE_CLOUD_PROJECT": "test-project",
+                "GCP_PROJECT_ID": "",
+                "CLOUD_SQL_CONNECTION_NAME": "",
+            },
+            clear=False,
+        ):
+            with patch("config.secret_manager._get_client", return_value=client):
+                result = get_secret_for_settings("staging_db_password", "4")
+
+        self.assertEqual(result, "database-password")
+        self.assertEqual(
+            client.access_secret_version.call_args.kwargs["request"]["name"],
+            "projects/test-project/secrets/staging_db_password/versions/4",
+        )
+
+    def test_raises_when_no_project_is_configured(self):
+        with patch.dict(
+            os.environ,
+            {
+                "GOOGLE_CLOUD_PROJECT": "",
+                "GCP_PROJECT_ID": "",
+                "CLOUD_SQL_CONNECTION_NAME": "",
+            },
+            clear=False,
+        ):
+            with patch("config.secret_manager._get_client") as client:
+                with self.assertRaises(ImproperlyConfigured):
+                    get_secret_for_settings("staging_db_password")
+
+        client.assert_not_called()
+
+    def test_does_not_hide_secret_manager_errors(self):
+        client = MagicMock()
+        client.access_secret_version.side_effect = RuntimeError("permission denied")
+        with patch.dict(
+            os.environ,
+            {"GOOGLE_CLOUD_PROJECT": "test-project"},
+            clear=False,
+        ):
+            with patch("config.secret_manager._get_client", return_value=client):
+                with self.assertRaisesRegex(RuntimeError, "permission denied"):
+                    get_secret_for_settings("staging_db_password")
+
+    def test_raises_when_secret_payload_is_empty(self):
+        client = fake_client(b"")
+        with patch.dict(
+            os.environ,
+            {"GOOGLE_CLOUD_PROJECT": "test-project"},
+            clear=False,
+        ):
+            with patch("config.secret_manager._get_client", return_value=client):
+                with self.assertRaises(ImproperlyConfigured):
+                    get_secret_for_settings("staging_db_password")
+
+
+class StagingDatabaseSettingsTests(TestCase):
+    """The App Engine staging settings use the live Cloud SQL and secret config."""
+
+    def test_reads_database_password_from_secret_manager(self):
+        with patch.dict(
+            os.environ,
+            {
+                "GAE_APPLICATION": "test-project",
+                "PYTHON_ENV": "staging",
+                "DJANGO_SECRET_KEY": "test-django-key",
+                "CLOUD_SQL_DATABASE_URL_STAGING": "",
+                "CLOUD_SQL_CONNECTION_NAME": "test-project:us-west2:test-db",
+                "CLOUD_SQL_DATABASE_NAME_STAGING": "wildebackyard_api_staging",
+                "CLOUD_SQL_DATABASE_USER_STAGING": "staging-user",
+                "STAGING_DB_PASSWORD_SECRET_ID": "staging_db_password",
+                "STAGING_DB_PASSWORD_SECRET_VERSION": "4",
+            },
+            clear=False,
+        ):
+            with patch(
+                "config.secret_manager.get_secret_for_settings",
+                return_value="database-password",
+            ) as get_password:
+                staging_settings = sys.modules.get("config.settings.staging")
+                if staging_settings is None:
+                    staging_settings = importlib.import_module("config.settings.staging")
+                else:
+                    staging_settings = importlib.reload(staging_settings)
+
+        get_password.assert_called_once_with("staging_db_password", "4")
+        self.assertEqual(
+            staging_settings.DATABASES["default"],
+            {
+                "ENGINE": "django.contrib.gis.db.backends.postgis",
+                "NAME": "wildebackyard_api_staging",
+                "USER": "staging-user",
+                "PASSWORD": "database-password",
+                "HOST": "/cloudsql/test-project:us-west2:test-db",
+                "PORT": 5432,
+            },
+        )

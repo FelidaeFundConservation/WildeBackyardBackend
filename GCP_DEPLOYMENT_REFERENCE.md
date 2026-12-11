@@ -2,6 +2,14 @@
 
 **Last verified working:** Version 20260203t104123
 
+The version above and the historical examples below are obsolete. Before a
+production deployment, inspect the version currently receiving traffic. The
+production `app.yaml` uses the Cloud SQL instance `wildepod-339517:us-west2:wildepoddb`,
+database `wildebackyard_api_prod`, and the `wildebackyard_api_db_password`
+Secret Manager secret; do not put credentials in the descriptor. Deploy with
+`--no-promote`, verify the version, and only then shift traffic. Do not apply
+production migrations without explicit authorization.
+
 ## CRITICAL: Always Check Working Version First
 
 Before deploying, check what the last working version actually used:
@@ -22,8 +30,12 @@ cd /home/jnovak/Projects/WildeBackyardBackend
 # Deploy and route traffic immediately
 ./scripts/deploy_gcp.sh --config app.yaml --promote
 
-# Deploy staging configuration
-./scripts/deploy_gcp.sh --config staging.yaml
+# Deploy a staging version without routing user traffic
+gcloud app deploy staging.yaml \
+  --project=wildepod-339517 \
+  --version=staging-$(date +%Y%m%d%H%M%S) \
+  --no-promote \
+  --quiet
 ```
 
 **Benefits:**
@@ -32,6 +44,27 @@ cd /home/jnovak/Projects/WildeBackyardBackend
 - Version is traceable to git commit
 - Warns about uncommitted changes
 - Provides deployment URLs and commands
+
+### Staging Service
+
+`staging.yaml` targets the isolated `wildebackyard-api-staging` App Engine
+service. It uses the custom/Flex runtime and reads its database password from
+the `staging_db_password` Secret Manager secret; do not put a database password
+in the YAML. `app.yaml` targets `wildebackyard-api` and must not be used for a
+staging deployment. The descriptor explicitly sets `USE_CLOUD_SQL=true` because
+custom Flex runtimes may not expose the `GAE_APPLICATION` or `GAE_ENV` markers
+used by the local-development settings fallback.
+
+As of December 2026, the configured `wildebackyard_api_staging` database does
+not exist on the Cloud SQL instance. Provision or identify an isolated staging
+database before promoting this configuration; do not substitute production.
+
+Deploy staging with `--no-promote`, then smoke-test the new version URL before
+changing traffic. The App Engine runtime service account needs
+`roles/secretmanager.secretAccessor` for both the staging database password and
+the Django settings secret. Staging Django settings trust the service's stable
+hostname and construct the exact versioned hostname from App Engine's
+`GAE_VERSION`, so CSRF origin checks also work when smoke-testing a version URL.
 
 ### Manual Deployment (legacy method)
 

@@ -28,7 +28,7 @@ env_file = ROOT_DIR / ".env.gcp_dummy"
 import google.cloud.logging as gcp_logging
 
 from .base import *  # noqa
-from config.secret_manager import get_django_secret_key  # noqa: E402
+from config.secret_manager import get_django_secret_key, get_secret_for_settings  # noqa: E402
 
 # HOSTS CONFIG
 # ------------------------------------------------------------------------------
@@ -55,22 +55,37 @@ WSGI_APPLICATION = "config.wsgi.wildebackyard_api.application"
 # DATABASES
 # ------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#databases
-DATABASES = {"default": env.db("WILDEBACKYARD_API_DATABASE_URL")}
-
-# Override ENGINE to use PostGIS
-DATABASES["default"]["ENGINE"] = "django.contrib.gis.db.backends.postgis"
+if env.bool("USE_CLOUD_SQL", default=False):
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.contrib.gis.db.backends.postgis",
+            "NAME": env.str("DB_NAME"),
+            "USER": env.str("DB_USER"),
+            "PASSWORD": get_secret_for_settings(env.str("DB_PASSWORD_SECRET_ID")),
+        }
+    }
+else:
+    DATABASES = {"default": env.db("WILDEBACKYARD_API_DATABASE_URL")}
+    DATABASES["default"]["ENGINE"] = "django.contrib.gis.db.backends.postgis"
 
 # Cloud SQL connection configuration
 DB_CONNECTION_NAME = env.str("CLOUD_SQL_CONNECTION_NAME", default="wildepod-339517:us-west2:wildepoddb")
 
 # Enable Cloud SQL connection when in production (GAE_APPLICATION or GAE_ENV for flex)
 # Always use Cloud SQL socket for this settings file since it's for GCP deployment
-if os.getenv("GAE_APPLICATION", None) or os.getenv("GAE_ENV", None) or os.getenv("PYTHON_ENV") == "production":
+if env.bool("USE_CLOUD_SQL", default=False) or os.getenv("GAE_APPLICATION", None) or os.getenv("GAE_ENV", None) or os.getenv("PYTHON_ENV") == "production":
     DATABASES["default"]["HOST"] = f"/cloudsql/{DB_CONNECTION_NAME}"
     # Remove any host setting from OPTIONS to avoid conflicts with HOST
     # (django-environ may have parsed it from DATABASE_URL query string)
     if "OPTIONS" in DATABASES["default"] and "host" in DATABASES["default"]["OPTIONS"]:
         del DATABASES["default"]["OPTIONS"]["host"]
+
+CSRF_TRUSTED_ORIGINS = ["https://wildebackyard-api-dot-wildepod-339517.wl.r.appspot.com"]
+if os.getenv("GAE_VERSION"):
+    CSRF_TRUSTED_ORIGINS.append(
+        f"https://{os.environ['GAE_VERSION']}-dot-wildebackyard-api-dot-"
+        "wildepod-339517.wl.r.appspot.com"
+    )
 
 # CACHES
 # ------------------------------------------------------------------------------

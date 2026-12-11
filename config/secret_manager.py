@@ -231,6 +231,32 @@ def get_secret_field(secret_id, field, version="latest", fallback=None, force=Fa
     return _parse_kv(payload).get(field, fallback)
 
 
+def get_secret_for_settings(secret_id, version="latest"):
+    """Read a required secret without consulting Django settings.
+
+    Settings modules call this during import, before ``django.conf.settings`` is
+    ready. Unlike the runtime secret helpers, a missing project or secret is fatal:
+    callers must not start with an empty database credential.
+    """
+    from django.core.exceptions import ImproperlyConfigured
+
+    project = _env_project_id()
+    if not project:
+        raise ImproperlyConfigured(
+            f"Cannot read required Secret Manager secret {secret_id!r}: "
+            "no GCP project id is configured."
+        )
+
+    name = f"projects/{project}/secrets/{secret_id}/versions/{version}"
+    response = _get_client().access_secret_version(request={"name": name})
+    value = response.payload.data.decode("utf-8")
+    if not value:
+        raise ImproperlyConfigured(
+            f"Required Secret Manager secret {secret_id!r} version {version!r} is empty."
+        )
+    return value
+
+
 def get_django_secret_key(default=None):
     """Resolve Django's ``SECRET_KEY``: environment first, then Secret Manager.
 

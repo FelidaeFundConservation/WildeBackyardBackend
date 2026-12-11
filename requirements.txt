@@ -1,5 +1,5 @@
 argon2-cffi==23.1.0
-google-cloud-logging==3.11.3
+google-cloud-logging==3.17.3
 google-cloud-storage==2.18.2
 google-cloud-secret-manager==2.32.0
 structlog==24.1.0
@@ -15,7 +15,7 @@ django-simple-history==3.13.0
 djangorestframework==3.18.3
 djangorestframework-api-key==3.1.0
 
-gunicorn==20.1.0  # https://github.com/benoitc/gunicorn
+gunicorn==23.0.0  # https://github.com/benoitc/gunicorn
 
 Pillow==10.2.0  # https://github.com/python-pillow/Pillow
 # Django

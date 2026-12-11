@@ -5,9 +5,12 @@ service: wildebackyard-api
 env_variables:
   DJANGO_SETTINGS_MODULE: "config.settings.wildebackyard_api"
   PYTHON_ENV: "production"
+  GCP_PROJECT_ID: "wildepod-339517"
+  USE_CLOUD_SQL: "true"
   CLOUD_SQL_CONNECTION_NAME: "wildepod-339517:us-west2:wildepoddb"
   DB_USER: "wildepod_wildebackyard_api_user"
   DB_NAME: "wildebackyard_api_prod"
+  DB_PASSWORD_SECRET_ID: "wildebackyard_api_db_password"
   # Web frontend URL — used for email verification links and post-confirmation redirects
   WEB_APP_URL: "https://wildebackyard.com"
 
