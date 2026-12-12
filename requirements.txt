@@ -24,6 +24,6 @@ psycopg2-binary==2.9.9
 
 python-dateutil==2.8.2
 
-requests==2.27.1  # https://github.com/psf/requests
+requests==2.33.0  # https://github.com/psf/requests
 whitenoise==6.12.0  # https://github.com/evansd/whitenoise
 drf-spectacular==0.30.0
