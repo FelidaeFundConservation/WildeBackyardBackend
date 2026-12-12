@@ -5,7 +5,7 @@
 pre-commit==3.6.0
 
 # Code formatting
-black==24.1.1
+black==26.10.1
 isort==5.13.2
 
 # Linting and code quality
