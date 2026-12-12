@@ -6,6 +6,16 @@ from .base import *  # noqa
 
 DEBUG = True
 
+# Tests never run collectstatic, but WhiteNoise's CompressedManifestStaticFilesStorage
+# requires a staticfiles manifest, which makes every {% static %} reference in the
+# admin templates raise ValueError("Missing staticfiles manifest entry ...").
+# base.py now defines STORAGES (Django 5.1 removed STATICFILES_STORAGE), so the
+# mapping is overridden here rather than the legacy setting.
+STORAGES = {
+    **STORAGES,
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
+
 # Use pysqlite3 for better spatialite support in tests
 import sys
 sys.modules['sqlite3'] = __import__('pysqlite3')

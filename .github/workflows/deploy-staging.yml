@@ -40,7 +40,8 @@ env:
   GCP_REGION: us-central1
   ENVIRONMENT: staging
   APP_SERVICE_NAME: wildebackyard-api-staging
-  PYTHON_VERSION: '3.10'
+  # django-allauth 65 requires Python >= 3.11; Phase 3 moves this to 3.14.
+  PYTHON_VERSION: '3.12'
   DJANGO_SETTINGS_MODULE: config.settings.wildebackyard_api
   WEBSITE_HOSTNAME: ${{ secrets.WEBSITE_HOSTNAME }}
 
@@ -209,11 +210,42 @@ jobs:
       - name: Collect static files
         continue-on-error: true
         env:
-          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          # CI-only key, deliberately NOT the production signing key: the
+          # management commands run here (collectstatic, plus the migrate and
+          # createsuperuser steps below) import
+          # config.settings.wildebackyard_api, which requires a non-empty
+          # SECRET_KEY, but none of them sign anything that outlives the job.
+          # The deployed service signs sessions/CSRF/reset tokens with the real
+          # key it resolves at runtime from Secret Manager (config/secret_manager.py),
+          # so handing CI that key would only widen its exposure.
+          DJANGO_SECRET_KEY: ${{ secrets.CI_DJANGO_SECRET_KEY }}
           WILDEBACKYARD_API_DATABASE_URL: "postgres://dummy:dummy@localhost/dummy"
         run: |
           # Attempt to collect static files (dummy DB URL not needed for collectstatic)
           python manage.py collectstatic --noinput --settings=config.settings.wildebackyard_api || echo "Static collection skipped"
+
+      - name: "Guard: refuse to deploy to the wrong service"
+        # This step sits in the deploy job deliberately. The job has
+        # `if: ${{ always() }}`, so a failure anywhere upstream does NOT stop it;
+        # the check has to be here to actually gate the deploy below.
+        #
+        # `gcloud app deploy` takes the target service from the yaml's `service:`
+        # field - there is no --service flag - so whatever app.yaml declares is
+        # where the deploy lands, no matter what APP_SERVICE_NAME says.
+        # app.yaml declares `service: wildebackyard-api`, the PRODUCTION service
+        # running config.settings.wildebackyard_api against the
+        # wildebackyard_api_prod database, so deploying it from this workflow
+        # targets production while claiming to deploy staging. Fail loudly.
+        run: |
+          SERVICE=$(python -c "import yaml; print(yaml.safe_load(open('app.yaml')).get('service', ''))")
+          echo "app.yaml targets service: '${SERVICE}'"
+          echo "this workflow deploys:     '${APP_SERVICE_NAME}'"
+          if [ "$SERVICE" != "$APP_SERVICE_NAME" ]; then
+            echo "::error::Refusing to deploy. app.yaml targets '${SERVICE}' but this workflow is for '${APP_SERVICE_NAME}'."
+            echo "To deploy staging, deploy a yaml whose service: is '${APP_SERVICE_NAME}' - see the notes in staging.yaml, which is not deployable yet."
+            exit 1
+          fi
+          echo "✓ deploy target matches APP_SERVICE_NAME"
 
       - name: Deploy to App Engine
         run: |
@@ -289,7 +321,8 @@ jobs:
 
       - name: Run database migrations
         env:
-          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          # CI-only key; see the note on the Collect static files step.
+          DJANGO_SECRET_KEY: ${{ secrets.CI_DJANGO_SECRET_KEY }}
         run: |
           # Get database password from Google Secret Manager
           DB_PASSWORD=$(gcloud secrets versions access latest --secret="wildebackyard_api_db_password" --project=$GCP_PROJECT_ID)
@@ -318,7 +351,8 @@ jobs:
       - name: Create superuser (if needed)
         continue-on-error: true
         env:
-          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          # CI-only key; see the note on the Collect static files step.
+          DJANGO_SECRET_KEY: ${{ secrets.CI_DJANGO_SECRET_KEY }}
           DJANGO_SUPERUSER_PASSWORD: ${{ secrets.DJANGO_SUPERUSER_PASSWORD }}
         run: |
           # Only for initial setup - will fail if superuser exists

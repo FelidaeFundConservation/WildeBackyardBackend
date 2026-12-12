@@ -5,9 +5,12 @@ Tests for GeoDjango PostGIS spatial functionality
 """
 
 import json
+from io import StringIO
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import Point
+from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -200,93 +203,73 @@ class SpatialFieldsTestCase(TestCase):
 
 
 class ManagementCommandTestCase(TestCase):
-    """Test populate_spatial_fields management command"""
+    """Test the populate_spatial_fields management command"""
 
     def setUp(self):
         """Set up test data"""
         self.user = User.objects.create(email="command_test@example.com")
 
     def test_populate_spatial_fields_from_existing_data(self):
-        """Test that management command populates true_location_spatial from lat/lng"""
-        # Create posts with lat/lng but no spatial fields
-        post1 = MediaPost.objects.create(
-            title="Post 1",
+        """Backfills true_location_spatial for public posts and skips non-public ones"""
+        public_post = MediaPost.objects.create(
+            title="Public Post",
             encounter_datetime=timezone.now(),
-            geoprivacy="public",
+            geoprivacy=settings.PRIVACY_SETTING_PUBLIC,
             accuracy_ring_radius_meters=10,
             geocoded_location_country="USA",
             public_location_latitude=34.0522,
-            public_location_longitude=-118.2437,            created_by=self.user,
+            public_location_longitude=-118.2437,
+            created_by=self.user,
         )
-
-        post2 = MediaPost.objects.create(
-            title="Post 2",
+        obscured_post = MediaPost.objects.create(
+            title="Obscured Post",
             encounter_datetime=timezone.now(),
-            geoprivacy="obscured",
+            geoprivacy=settings.PRIVACY_SETTING_OBSCURED,
             accuracy_ring_radius_meters=10,
-            geocoded_location_country="USA",            created_by=self.user,
+            geocoded_location_country="USA",
+            public_location_latitude=40.0,
+            public_location_longitude=-100.0,
+            created_by=self.user,
         )
 
-        post3 = MediaPost.objects.create(
-            title="Post 3",
-            encounter_datetime=timezone.now(),
-            geoprivacy="private",
-            accuracy_ring_radius_meters=10,
-            geocoded_location_country="USA",            private_location_longitude=-122.4194,            created_by=self.user,
-        )
-
-        # Verify spatial fields are None initially
-        self.assertIsNone(post1.true_location_spatial)
-        self.assertIsNone(post2.true_location_spatial)
-        self.assertIsNone(post3.true_location_spatial)
-
-        # Run the management command
-        from io import StringIO
-
-        from django.core.management import call_command
+        self.assertIsNone(public_post.true_location_spatial)
+        self.assertIsNone(obscured_post.true_location_spatial)
 
         out = StringIO()
         call_command("populate_spatial_fields", stdout=out)
 
-        # Refresh from database
-        post1.refresh_from_db()
-        post2.refresh_from_db()
-        post3.refresh_from_db()
+        public_post.refresh_from_db()
+        obscured_post.refresh_from_db()
 
-        # Verify true_location_spatial fields are now populated for all posts
-        self.assertIsNotNone(post1.true_location_spatial)
-        self.assertEqual(post1.true_location_spatial, Point(-118.2437, 34.0522, srid=4326))
+        # Public post is backfilled (Point is (longitude, latitude))
+        self.assertEqual(public_post.true_location_spatial, Point(-118.2437, 34.0522, srid=4326))
 
-        self.assertIsNotNone(post2.true_location_spatial)
-        self.assertEqual(post2.true_location_spatial, Point(-74.0060, 40.7128, srid=4326))
-
-        self.assertIsNotNone(post3.true_location_spatial)
-        self.assertEqual(post3.true_location_spatial, Point(-122.4194, 37.7749, srid=4326))
+        # Non-public posts are deliberately left alone: an obscured post's exact
+        # location cannot be recovered from its public-facing coordinates.
+        self.assertIsNone(obscured_post.true_location_spatial)
+        self.assertIn("Skipped (not public): 1", out.getvalue())
 
     def test_populate_spatial_fields_dry_run(self):
-        """Test that dry run mode doesn't save changes"""
+        """Dry run reports the work it would do but persists nothing"""
         post = MediaPost.objects.create(
             title="Dry Run Test",
             encounter_datetime=timezone.now(),
-            geoprivacy="public",
+            geoprivacy=settings.PRIVACY_SETTING_PUBLIC,
             accuracy_ring_radius_meters=10,
             geocoded_location_country="USA",
             public_location_latitude=34.0522,
-            public_location_longitude=-118.2437,            created_by=self.user,
+            public_location_longitude=-118.2437,
+            created_by=self.user,
         )
 
         self.assertIsNone(post.true_location_spatial)
 
-        # Run with dry-run flag
-        from io import StringIO
-
-        from django.core.management import call_command
-
         out = StringIO()
         call_command("populate_spatial_fields", "--dry-run", stdout=out)
 
-        # Refresh from database
         post.refresh_from_db()
 
-        # Verify spatial field is still None (no changes saved)
+        # Nothing persisted, but the command reported what it would have done
         self.assertIsNone(post.true_location_spatial)
+        self.assertIn("DRY RUN", out.getvalue())
+        self.assertIn("Posts updated: 1", out.getvalue())

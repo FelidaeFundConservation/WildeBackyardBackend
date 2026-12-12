@@ -8,6 +8,7 @@ import math
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.gis.geos import Point
 from django.test import TestCase
 from django.utils import timezone
 
@@ -16,6 +17,7 @@ from siteapps.socialmedia.geo_utils import (CONTINENTAL_US_CENTER_LAT,
                                             calculate_offset_coordinates,
                                             get_continental_us_center)
 from siteapps.socialmedia.models import MediaPost
+from siteapps.socialmedia.views import serialize_post
 
 User = get_user_model()
 
@@ -152,36 +154,54 @@ class PrivacyLatLonReturnTestCase(TestCase):
         self.assertEqual(post.public_location_longitude, -118.2437)
 
     def test_obscured_post_has_true_location(self):
-        """Test that obscured posts store true location but don't expose it"""
+        """Test that obscured posts store the exact location but never expose it"""
         post = MediaPost.objects.create(
             created_by=self.user,
             title="Obscured Post",
             encounter_datetime=timezone.now(),
             geoprivacy=settings.PRIVACY_SETTING_OBSCURED,
-            true_location_latitude=34.0522,
-            true_location_longitude=-118.2437,
+            true_location_spatial=Point(-118.2437, 34.0522, srid=4326),
             obfuscation_range_kilometers=10.0,
         )
 
-        # Verify the post has the true location stored
-        self.assertEqual(post.true_location_latitude, 34.0522)
-        self.assertEqual(post.true_location_longitude, -118.2437)
+        # The exact location is stored once, on the canonical spatial field
+        self.assertIsNotNone(post.true_location_spatial)
+        self.assertAlmostEqual(post.true_location_spatial.y, 34.0522)
+        self.assertAlmostEqual(post.true_location_spatial.x, -118.2437)
         self.assertEqual(post.obfuscation_range_kilometers, 10.0)
 
-        # Note: The actual offset is calculated dynamically in the view,
-        # not stored in the database
+        # ...and what the read path returns is an offset, not the true point.
+        # (The offset is calculated on retrieval and never persisted.)
+        data = serialize_post(post)
+        self.assertTrue(
+            data["latitude"] != 34.0522 or data["longitude"] != -118.2437,
+            "Obscured post must not expose its exact coordinates",
+        )
 
     def test_private_post_has_private_location(self):
-        """Test that private posts store private location"""
+        """Test that private posts keep the exact location but expose only the US centre
+
+        The old per-privacy float columns were removed by migration
+        ``0014_remove_public_private_spatial_fields``: the exact location lives once
+        in ``true_location_spatial`` and the privacy transform is applied on read.
+        """
         post = MediaPost.objects.create(
             created_by=self.user,
             title="Private Post",
             encounter_datetime=timezone.now(),
             geoprivacy=settings.PRIVACY_SETTING_PRIVATE,
-            private_location_latitude=34.0522,
-            private_location_longitude=-118.2437,
+            true_location_spatial=Point(-118.2437, 34.0522, srid=4326),
         )
 
-        # Verify the post has the private location stored
-        self.assertEqual(post.private_location_latitude, 34.0522)
-        self.assertEqual(post.private_location_longitude, -118.2437)
+        # The exact location is stored...
+        self.assertIsNotNone(post.true_location_spatial)
+        self.assertAlmostEqual(post.true_location_spatial.y, 34.0522)
+        self.assertAlmostEqual(post.true_location_spatial.x, -118.2437)
+        # ...but no public-facing coordinates are persisted for a private post
+        self.assertIsNone(post.public_location_latitude)
+        self.assertIsNone(post.public_location_longitude)
+
+        # The read path substitutes the continental US centre
+        data = serialize_post(post)
+        self.assertEqual(data["latitude"], CONTINENTAL_US_CENTER_LAT)
+        self.assertEqual(data["longitude"], CONTINENTAL_US_CENTER_LON)

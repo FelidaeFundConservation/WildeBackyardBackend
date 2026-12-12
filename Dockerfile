@@ -1,4 +1,6 @@
-FROM python:3.10-slim
+# Phase 2 of the Python 3.14 migration: django-allauth 65 requires Python >= 3.11,
+# so the floor moved from 3.10 to 3.12. Phase 3 flips this to python:3.14-slim.
+FROM python:3.12-slim
 
 # Install system dependencies including GDAL
 RUN apt-get update && apt-get install -y \
@@ -24,12 +26,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application code
 COPY . .
 
-# Collect static files with a dummy database URL (database not needed for static files)
-ENV WILDEBACKYARD_API_DATABASE_URL="postgres://dummy:dummy@localhost/dummy"
-RUN python manage.py collectstatic --noinput --settings=config.settings.wildebackyard_api || true
-
-# Remove the dummy database URL so runtime uses the real one from app.yaml
-ENV WILDEBACKYARD_API_DATABASE_URL=""
+# Use staging settings so static collection does not initialize Google Cloud
+# Logging (which requires application credentials unavailable during image builds).
+RUN CLOUD_SQL_DATABASE_URL_STAGING="postgres://dummy:dummy@localhost/dummy" \
+    DJANGO_SECRET_KEY="build-only-static-collection-key" \
+    python manage.py collectstatic --noinput --settings=config.settings.staging
 
 # Run gunicorn
 CMD exec gunicorn -t 2400 -b :$PORT config.wsgi.wildebackyard_api:application

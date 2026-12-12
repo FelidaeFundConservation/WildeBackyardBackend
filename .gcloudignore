@@ -250,4 +250,7 @@ nohup.out
 
 *.pt
 
-# Allow .env for GCP deployment (contains minimal config)
+# Runtime credentials are read from Secret Manager, not local environment files.
+.env
+.env.*
+!.env.example

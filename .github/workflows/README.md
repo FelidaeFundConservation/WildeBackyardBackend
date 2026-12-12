@@ -63,9 +63,17 @@ This workflow deploys the application to Google Cloud Platform App Engine (stagi
 |--------|-------------|---------------|
 | `GCP_SA_KEY` | Service account JSON key for GCP authentication | Full JSON key file content |
 | `GCP_PROJECT_ID` | Google Cloud Project ID | `wildepod-339517` |
-| `DJANGO_SECRET_KEY` | Django secret key for settings | Random 50+ character string |
+| `CI_DJANGO_SECRET_KEY` | Django key for the deploy `manage.py` steps | Random 50+ char string; NOT the production key |
 | `DJANGO_SUPERUSER_PASSWORD` | Admin user password for initial setup | Strong password |
 | `WEBSITE_HOSTNAME` | Website hostname | Used in settings |
+
+The deploy job runs `manage.py collectstatic` (and the `migrate` job runs
+`migrate` / `createsuperuser`) under `config.settings.wildebackyard_api`, which
+requires a non-empty `SECRET_KEY` but never signs anything that outlives the job.
+CI therefore supplies a throwaway `CI_DJANGO_SECRET_KEY` rather than the
+production signing key. The deployed service resolves its real key at runtime
+from Google Secret Manager (`config/secret_manager.py`), so the production key is
+not a GitHub Actions secret and is never held by CI.
 
 ### Database Password Configuration
 
