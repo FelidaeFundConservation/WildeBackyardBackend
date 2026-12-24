@@ -14,7 +14,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import Point
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.paginator import Paginator
-from django.db import connection, models
+from django.db import models
 from django.db.models import Func, Q
 from drf_spectacular.utils import extend_schema, inline_serializer
 from google.cloud import storage as gcs_storage
@@ -30,6 +30,7 @@ from siteapps.species.models import SpeciesName, Taxon
 from siteapps.users.models import BannedEmail
 
 from .geo_utils import calculate_offset_coordinates, get_continental_us_center
+from .iucn_habitat_utils import HabitatOutOfCoverageError
 from .mixins import LatLngValidationMixin, PostInputsValidationMixin, PrivacySettingValidationMixin, createResponse400
 from .models import (
     InappropriateContentReport,
@@ -38,7 +39,6 @@ from .models import (
     MediaPost,
     PostQualityMetric,
     SightingSpecies,
-    SiteConfiguration,
     TextComment,
     UserSightingLocation,
 )
@@ -1228,6 +1228,8 @@ class UpdateLocationView(APIView):
                 clear_missing=True,
             )
             update_kwargs.update(habitat_kwargs)
+        except HabitatOutOfCoverageError:
+            return PostViewValidation.habitat_codes_required_response(latitude, longitude)
         except Exception as e:
             logging.error(f"Failed to lookup IUCN habitat classification on location update: {str(e)}")
 
@@ -1579,6 +1581,24 @@ class CreateCommentView(APIView):
 
 class PostViewValidation:
     @staticmethod
+    def habitat_codes_required_response(latitude, longitude):
+        logging.getLogger(__name__).error(
+            "Sighting location is outside supported habitat coverage and no manual habitat codes passed: (%s, %s)",
+            latitude,
+            longitude,
+        )
+        return Response(
+            {
+                "error": (
+                    "Sighting location is outside the supported habitat lookup area (US and Canada). "
+                    "Supply iucn_habitat_lvl1_code and iucn_habitat_lvl2_code manually."
+                ),
+                "code": "habitat_codes_required",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    @staticmethod
     def resolve_habitat_kwargs(
         latitude,
         longitude,
@@ -1724,6 +1744,8 @@ class PostViewValidation:
                     manual_habitat_kwargs,
                 )
                 kwargs.update(habitat_kwargs)
+            except HabitatOutOfCoverageError:
+                raise
             except Exception as e:
                 # Log but don't fail the entire request if habitat lookup fails
                 logging.error(f"Failed to lookup IUCN habitat classification: {str(e)}")
@@ -1859,6 +1881,20 @@ class PostViewValidation:
             "title": post_title,
         }
 
+        # Validate location/habitat before media side effects
+        try:
+            PostViewValidation.set_geoprivacy_kwargs(
+                data, privacy_setting, kwargs, manual_habitat_kwargs=manual_habitat_kwargs
+            )
+        except HabitatOutOfCoverageError:
+            return (
+                PostViewValidation.habitat_codes_required_response(
+                    data.get("latitude"),
+                    data.get("longitude"),
+                ),
+                None,
+            )
+
         # Process media if available
         try:
             media_obj = PostViewValidation.process_media(data, request)
@@ -1876,10 +1912,6 @@ class PostViewValidation:
                 None,
             )
 
-        # Set geoprivacy and optional keyword arguments
-        PostViewValidation.set_geoprivacy_kwargs(
-            data, privacy_setting, kwargs, manual_habitat_kwargs=manual_habitat_kwargs
-        )
         PostViewValidation.set_optional_kwargs(data, kwargs)
 
         return None, kwargs
@@ -1988,71 +2020,6 @@ class CreatePostView(
 
         # Finally, create the post object with given args, ignoring if a duplicate exists
         post, _ = MediaPost.objects.get_or_create(**kwargs, created_by=created_by_user)
-
-        # Auto-populate IUCN habitat classification if coordinates provided
-        if "location_latitude" in kwargs and "location_longitude" in kwargs:
-            lat = kwargs["location_latitude"]
-            lon = kwargs["location_longitude"]
-
-            # Get site configuration to determine which habitat level to use
-            site_config = SiteConfiguration.get_instance()
-            habitat_level = site_config.habitat_classification_level
-
-            # Query the appropriate IUCN habitat raster
-            point_wkt = f"POINT({lon} {lat})"
-
-            with connection.cursor() as cursor:
-                if habitat_level == SiteConfiguration.HABITAT_LEVEL_1:
-                    # Query level 1 habitat
-                    cursor.execute(
-                        """
-                        SELECT ST_Value(rast, ST_SetSRID(ST_GeomFromText(%s), 4326)) AS habitat_code
-                        FROM iucn_habitat_lvl1
-                        WHERE ST_Intersects(rast, ST_SetSRID(ST_GeomFromText(%s), 4326))
-                        LIMIT 1
-                        """,
-                        [point_wkt, point_wkt],
-                    )
-                    result = cursor.fetchone()
-                    if result and result[0] is not None:
-                        habitat_code = int(result[0])
-                        # Look up the IUCNHabitatClassification record
-                        try:
-                            habitat = IUCNHabitatClassification.objects.get(level="level1", code=habitat_code)
-                            post.iucn_habitat_lvl1 = habitat
-                            post.save(
-                                update_fields=[
-                                    "iucn_habitat_lvl1",
-                                ]
-                            )
-                        except IUCNHabitatClassification.DoesNotExist:
-                            logging.warning(f"No IUCN Level 1 habitat found for code {habitat_code}")
-
-                else:  # HABITAT_LEVEL_2
-                    # Query level 2 habitat
-                    cursor.execute(
-                        """
-                        SELECT ST_Value(rast, ST_SetSRID(ST_GeomFromText(%s), 4326)) AS habitat_code
-                        FROM iucn_habitat_lvl2
-                        WHERE ST_Intersects(rast, ST_SetSRID(ST_GeomFromText(%s), 4326))
-                        LIMIT 1
-                        """,
-                        [point_wkt, point_wkt],
-                    )
-                    result = cursor.fetchone()
-                    if result and result[0] is not None:
-                        habitat_code = int(result[0])
-                        # Look up the IUCNHabitatClassification record
-                        try:
-                            habitat = IUCNHabitatClassification.objects.get(level="level2", code=habitat_code)
-                            post.iucn_habitat_lvl2 = habitat
-                            post.save(
-                                update_fields=[
-                                    "iucn_habitat_lvl2",
-                                ]
-                            )
-                        except IUCNHabitatClassification.DoesNotExist:
-                            logging.warning(f"No IUCN Level 2 habitat found for code {habitat_code}")
 
         # Process multi-species list (up to MAX_SPECIES)
         species_names = [s.strip() for s in (data.get("speciesList") or []) if s and str(s).strip()][

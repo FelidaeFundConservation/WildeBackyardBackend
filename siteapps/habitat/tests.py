@@ -5,25 +5,10 @@ from unittest.mock import patch
 from django.test import SimpleTestCase
 from rest_framework.test import APIClient
 
-from siteapps.habitat.views import (
-    SUPPORTED_HABITAT_BBOX,
-    HabitatOutOfCoverageError,
-    is_within_habitat_coverage,
-)
+from siteapps.habitat.views import is_within_habitat_coverage
 
 
 class HabitatCoverageTestCase(SimpleTestCase):
-    def test_supported_bbox_matches_us_and_canada_coverage(self):
-        self.assertEqual(
-            SUPPORTED_HABITAT_BBOX,
-            {
-                "min_latitude": 18.0,
-                "max_latitude": 84.0,
-                "min_longitude": -180.0,
-                "max_longitude": -52.0,
-            },
-        )
-
     def test_is_within_habitat_coverage_is_inclusive_on_bbox_edges(self):
         edge_points = [
             (18.0, -100.0),
@@ -49,9 +34,6 @@ class HabitatCoverageTestCase(SimpleTestCase):
         for latitude, longitude in outside_points:
             with self.subTest(latitude=latitude, longitude=longitude):
                 self.assertFalse(is_within_habitat_coverage(latitude, longitude))
-
-    def test_out_of_coverage_error_is_available(self):
-        self.assertTrue(issubclass(HabitatOutOfCoverageError, Exception))
 
 
 class HabitatQueryCoverageTestCase(SimpleTestCase):

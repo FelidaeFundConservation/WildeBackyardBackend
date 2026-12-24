@@ -15,6 +15,28 @@ from siteapps.socialmedia.models import IUCNHabitatClassification, MediaPost
 User = get_user_model()
 
 
+class HabitatQueryConsolidationTestCase(TestCase):
+    query_path = "/v1/habitat/api/query/"
+
+    @patch(
+        "siteapps.socialmedia.iucn_habitat_utils.get_iucn_habitat_codes",
+        return_value={
+            "iucn_habitat_lvl1_code": 100,
+            "iucn_habitat_lvl2_code": 101,
+            "iucn_habitat_lvl1_name": "Auto Level 1",
+            "iucn_habitat_lvl2_name": "Auto Level 2",
+        },
+    )
+    def test_in_coverage_query_uses_shared_lookup(self, mock_lookup):
+        response = APIClient().get(self.query_path, {"lat": 45.0, "lon": -100.0})
+
+        self.assertEqual(response.status_code, 200)
+        mock_lookup.assert_called_once_with(45.0, -100.0)
+        data = response.json()
+        self.assertEqual(data["habitatLevel1"], {"code": 100, "name": "Forest"})
+        self.assertEqual(data["habitatLevel2"], {"code": 101, "name": "Forest - Boreal"})
+
+
 class ManualHabitatCodesTestCase(TestCase):
     create_path = "/v1/socialmedia/api/posts/create/"
     edit_path = "/v1/socialmedia/api/posts/edit/"
@@ -261,6 +283,129 @@ class ManualHabitatCodesTestCase(TestCase):
                 )
                 self.assertEqual(response.status_code, 400)
                 self.assertFalse(MediaPost.objects.exists())
+
+    def test_create_outside_coverage_without_manual_codes_returns_400_and_logs(self):
+        with self.assertLogs("siteapps.socialmedia.views", level="ERROR") as logs:
+            response = self.post_create(self.create_payload(latitude=10.0, longitude=10.0))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(),
+            {
+                "error": (
+                    "Sighting location is outside the supported habitat lookup area (US and Canada). "
+                    "Supply iucn_habitat_lvl1_code and iucn_habitat_lvl2_code manually."
+                ),
+                "code": "habitat_codes_required",
+            },
+        )
+        self.assertFalse(MediaPost.objects.exists())
+        self.assertIn("10.0", "\n".join(logs.output))
+
+    def test_edit_outside_coverage_without_manual_codes_returns_400_and_logs(self):
+        post = self.make_post(
+            iucn_habitat_lvl1=self.lvl1_grassland,
+            iucn_habitat_lvl2=self.lvl2_grassland,
+        )
+
+        with self.assertLogs("siteapps.socialmedia.views", level="ERROR") as logs:
+            response = self.post_edit(self.edit_payload(post, latitude=10.0, longitude=10.0))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(),
+            {
+                "error": (
+                    "Sighting location is outside the supported habitat lookup area (US and Canada). "
+                    "Supply iucn_habitat_lvl1_code and iucn_habitat_lvl2_code manually."
+                ),
+                "code": "habitat_codes_required",
+            },
+        )
+        post.refresh_from_db()
+        self.assertEqual(post.title, "Existing Sighting")
+        self.assertEqual(post.iucn_habitat_lvl1, self.lvl1_grassland)
+        self.assertEqual(post.iucn_habitat_lvl2, self.lvl2_grassland)
+        self.assertEqual(post.true_location_spatial, Point(-100.0, 45.0, srid=4326))
+        self.assertIn("10.0", "\n".join(logs.output))
+
+    def test_location_update_outside_coverage_without_manual_codes_returns_400_and_logs(self):
+        post = self.make_post(
+            iucn_habitat_lvl1=self.lvl1_grassland,
+            iucn_habitat_lvl2=self.lvl2_grassland,
+        )
+
+        with self.assertLogs("siteapps.socialmedia.views", level="ERROR") as logs:
+            response = self.post_location_update(
+                post,
+                {
+                    "latitude": 10.0,
+                    "longitude": 10.0,
+                    "privacy_setting": "public",
+                },
+            )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(),
+            {
+                "error": (
+                    "Sighting location is outside the supported habitat lookup area (US and Canada). "
+                    "Supply iucn_habitat_lvl1_code and iucn_habitat_lvl2_code manually."
+                ),
+                "code": "habitat_codes_required",
+            },
+        )
+        post.refresh_from_db()
+        self.assertEqual(post.iucn_habitat_lvl1, self.lvl1_grassland)
+        self.assertEqual(post.iucn_habitat_lvl2, self.lvl2_grassland)
+        self.assertEqual(post.true_location_spatial, Point(-100.0, 45.0, srid=4326))
+        self.assertIn("10.0", "\n".join(logs.output))
+
+    def test_outside_coverage_with_manual_pair_succeeds_on_create_edit_and_location(self):
+        create_response = self.post_create(
+            self.create_payload(
+                latitude=10.0,
+                longitude=10.0,
+                iucn_habitat_lvl1_code=100,
+                iucn_habitat_lvl2_code=101,
+            )
+        )
+        self.assertEqual(create_response.status_code, 201)
+        post = MediaPost.objects.get()
+        self.assertEqual(post.iucn_habitat_lvl1, self.lvl1_forest)
+        self.assertEqual(post.iucn_habitat_lvl2, self.lvl2_forest)
+
+        edit_response = self.post_edit(
+            self.edit_payload(
+                post,
+                latitude=11.0,
+                longitude=11.0,
+                iucn_habitat_lvl1_code=200,
+                iucn_habitat_lvl2_code=201,
+            )
+        )
+        self.assertEqual(edit_response.status_code, 200)
+        post.refresh_from_db()
+        self.assertEqual(post.iucn_habitat_lvl1, self.lvl1_grassland)
+        self.assertEqual(post.iucn_habitat_lvl2, self.lvl2_grassland)
+        self.assertEqual(post.true_location_spatial, Point(11.0, 11.0, srid=4326))
+
+        location_response = self.post_location_update(
+            post,
+            {
+                "latitude": 12.0,
+                "longitude": 12.0,
+                "privacy_setting": "public",
+                "iucn_habitat_lvl1_code": 100,
+                "iucn_habitat_lvl2_code": 101,
+            },
+        )
+        self.assertEqual(location_response.status_code, 200)
+        post.refresh_from_db()
+        self.assertEqual(post.iucn_habitat_lvl1, self.lvl1_forest)
+        self.assertEqual(post.iucn_habitat_lvl2, self.lvl2_forest)
+        self.assertEqual(post.true_location_spatial, Point(12.0, 12.0, srid=4326))
 
     def test_omitting_manual_codes_preserves_automatic_lookup(self):
         with patch(
