@@ -2,11 +2,34 @@
 # See LICENSE file in the repository root for full license text.
 """API views for querying IUCN habitat classification and GeoNames place data."""
 
+import logging
+
 from django.contrib.gis.geos import Point
 from django.db import connection
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+logger = logging.getLogger(__name__)
+
+SUPPORTED_HABITAT_BBOX = {
+    "min_latitude": 18.0,
+    "max_latitude": 84.0,
+    "min_longitude": -180.0,
+    "max_longitude": -52.0,
+}
+
+
+class HabitatOutOfCoverageError(Exception):
+    """Raised when coordinates are outside the supported habitat lookup area."""
+
+
+def is_within_habitat_coverage(latitude, longitude):
+    """Return whether coordinates fall within the inclusive supported habitat bbox."""
+    return (
+        SUPPORTED_HABITAT_BBOX["min_latitude"] <= latitude <= SUPPORTED_HABITAT_BBOX["max_latitude"]
+        and SUPPORTED_HABITAT_BBOX["min_longitude"] <= longitude <= SUPPORTED_HABITAT_BBOX["max_longitude"]
+    )
 
 
 class HabitatTypeByCoordinateView(APIView):
@@ -33,6 +56,18 @@ class HabitatTypeByCoordinateView(APIView):
             return Response(
                 {"error": "Coordinates out of bounds. Lat must be -90 to 90, Lon must be -180 to 180."},
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not is_within_habitat_coverage(lat, lon):
+            logger.error("Habitat lookup requested outside supported coverage: (%s, %s)", lat, lon)
+            return Response(
+                {
+                    "error": "Sighting location is outside the supported habitat lookup area (US and Canada).",
+                    "code": "habitat_out_of_coverage",
+                    "latitude": lat,
+                    "longitude": lon,
+                },
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
         # Create a point geometry (ST_Point expects lon, lat order)
