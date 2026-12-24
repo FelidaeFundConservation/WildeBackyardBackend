@@ -1216,38 +1216,13 @@ class UpdateLocationView(APIView):
             update_kwargs["accuracy_ring_radius_meters"] = accuracy_ring_radius_meters
 
         # Update IUCN habitat classification when location changes
-        # ALWAYS populate both Level 1 AND Level 2 habitat codes
         try:
-            from siteapps.socialmedia.iucn_habitat_utils import get_iucn_habitat_codes
-            from siteapps.socialmedia.models import IUCNHabitatClassification
-
-            habitat_data = get_iucn_habitat_codes(latitude, longitude)
-            if habitat_data:
-                lvl1_code = habitat_data.get("iucn_habitat_lvl1_code")
-                lvl2_code = habitat_data.get("iucn_habitat_lvl2_code")
-
-                # Set FK relationships if classification records exist
-                if lvl1_code is not None:
-                    try:
-                        update_kwargs["iucn_habitat_lvl1"] = IUCNHabitatClassification.objects.get(
-                            code=lvl1_code, level="level1"
-                        )
-                    except IUCNHabitatClassification.DoesNotExist:
-                        update_kwargs["iucn_habitat_lvl1"] = None
-                        logging.warning(f"No IUCNHabitatClassification found for level1 code {lvl1_code}")
-                else:
-                    update_kwargs["iucn_habitat_lvl1"] = None
-
-                if lvl2_code is not None:
-                    try:
-                        update_kwargs["iucn_habitat_lvl2"] = IUCNHabitatClassification.objects.get(
-                            code=lvl2_code, level="level2"
-                        )
-                    except IUCNHabitatClassification.DoesNotExist:
-                        update_kwargs["iucn_habitat_lvl2"] = None
-                        logging.warning(f"No IUCNHabitatClassification found for level2 code {lvl2_code}")
-                else:
-                    update_kwargs["iucn_habitat_lvl2"] = None
+            habitat_kwargs = PostViewValidation.resolve_habitat_kwargs(
+                latitude,
+                longitude,
+                clear_missing=True,
+            )
+            update_kwargs.update(habitat_kwargs)
         except Exception as e:
             logging.error(f"Failed to lookup IUCN habitat classification on location update: {str(e)}")
 
@@ -1599,6 +1574,38 @@ class CreateCommentView(APIView):
 
 class PostViewValidation:
     @staticmethod
+    def resolve_habitat_kwargs(
+        latitude,
+        longitude,
+        clear_missing=False,
+    ):
+        from siteapps.socialmedia.iucn_habitat_utils import get_iucn_habitat_codes
+
+        habitat_data = get_iucn_habitat_codes(latitude, longitude)
+        if not habitat_data:
+            return {}
+
+        habitat_kwargs = {}
+        for field, code_key, level in (
+            ("iucn_habitat_lvl1", "iucn_habitat_lvl1_code", IUCNHabitatClassification.LEVEL_1),
+            ("iucn_habitat_lvl2", "iucn_habitat_lvl2_code", IUCNHabitatClassification.LEVEL_2),
+        ):
+            code = habitat_data.get(code_key)
+            if code is None:
+                if clear_missing:
+                    habitat_kwargs[field] = None
+                continue
+
+            try:
+                habitat_kwargs[field] = IUCNHabitatClassification.objects.get(code=code, level=level)
+            except IUCNHabitatClassification.DoesNotExist:
+                if clear_missing:
+                    habitat_kwargs[field] = None
+                logging.warning(f"No IUCNHabitatClassification found for {level} code {code}")
+
+        return habitat_kwargs
+
+    @staticmethod
     def validate_data_and_permissions(data, request):
         # Check if data is a list and extract first element if necessary
         if isinstance(data, list):
@@ -1667,34 +1674,12 @@ class PostViewValidation:
         if latitude is not None and longitude is not None:
             kwargs["true_location_spatial"] = Point(longitude, latitude, srid=4326)
 
-            # Auto-populate IUCN habitat classification from PostGIS raster data
-            # ALWAYS populate both Level 1 AND Level 2 habitat codes
             try:
-                from siteapps.socialmedia.iucn_habitat_utils import get_iucn_habitat_codes
-                from siteapps.socialmedia.models import IUCNHabitatClassification
-
-                habitat_data = get_iucn_habitat_codes(latitude, longitude)
-                if habitat_data:
-                    # Store both level 1 and level 2 codes
-                    lvl1_code = habitat_data.get("iucn_habitat_lvl1_code")
-                    lvl2_code = habitat_data.get("iucn_habitat_lvl2_code")
-
-                    # Set FK relationships if classification records exist
-                    if lvl1_code is not None:
-                        try:
-                            kwargs["iucn_habitat_lvl1"] = IUCNHabitatClassification.objects.get(
-                                code=lvl1_code, level="level1"
-                            )
-                        except IUCNHabitatClassification.DoesNotExist:
-                            logging.warning(f"No IUCNHabitatClassification found for level1 code {lvl1_code}")
-
-                    if lvl2_code is not None:
-                        try:
-                            kwargs["iucn_habitat_lvl2"] = IUCNHabitatClassification.objects.get(
-                                code=lvl2_code, level="level2"
-                            )
-                        except IUCNHabitatClassification.DoesNotExist:
-                            logging.warning(f"No IUCNHabitatClassification found for level2 code {lvl2_code}")
+                habitat_kwargs = PostViewValidation.resolve_habitat_kwargs(
+                    latitude,
+                    longitude,
+                )
+                kwargs.update(habitat_kwargs)
             except Exception as e:
                 # Log but don't fail the entire request if habitat lookup fails
                 logging.error(f"Failed to lookup IUCN habitat classification: {str(e)}")
