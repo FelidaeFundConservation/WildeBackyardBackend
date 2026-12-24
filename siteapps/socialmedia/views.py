@@ -1182,6 +1182,10 @@ class UpdateLocationView(APIView):
                 {"error": "'obfuscation_kilometers' must be greater than 0."}, status=status.HTTP_400_BAD_REQUEST
             )
 
+        manual_error, manual_habitat_kwargs = PostViewValidation.validate_manual_habitat_codes(request.data)
+        if manual_error:
+            return manual_error
+
         try:
             post = MediaPost.objects.get(id=post_id)
         except MediaPost.DoesNotExist:
@@ -1220,6 +1224,7 @@ class UpdateLocationView(APIView):
             habitat_kwargs = PostViewValidation.resolve_habitat_kwargs(
                 latitude,
                 longitude,
+                manual_habitat_kwargs,
                 clear_missing=True,
             )
             update_kwargs.update(habitat_kwargs)
@@ -1577,8 +1582,12 @@ class PostViewValidation:
     def resolve_habitat_kwargs(
         latitude,
         longitude,
+        manual_habitat_kwargs,
         clear_missing=False,
     ):
+        if manual_habitat_kwargs is not None:
+            return manual_habitat_kwargs
+
         from siteapps.socialmedia.iucn_habitat_utils import get_iucn_habitat_codes
 
         habitat_data = get_iucn_habitat_codes(latitude, longitude)
@@ -1604,6 +1613,40 @@ class PostViewValidation:
                 logging.warning(f"No IUCNHabitatClassification found for {level} code {code}")
 
         return habitat_kwargs
+
+    @staticmethod
+    def validate_manual_habitat_codes(data):
+        lvl1_code = data.get("iucn_habitat_lvl1_code")
+        lvl2_code = data.get("iucn_habitat_lvl2_code")
+
+        if lvl1_code is None and lvl2_code is None:
+            return None, None
+        if lvl1_code is None or lvl2_code is None:
+            return (
+                createResponse400(
+                    "'iucn_habitat_lvl1_code' and 'iucn_habitat_lvl2_code' must be provided together."
+                ),
+                None,
+            )
+
+        for field, value in (
+            ("iucn_habitat_lvl1_code", lvl1_code),
+            ("iucn_habitat_lvl2_code", lvl2_code),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int):
+                return createResponse400(f"'{field}' must be an integer."), None
+
+        try:
+            lvl1 = IUCNHabitatClassification.objects.get(level=IUCNHabitatClassification.LEVEL_1, code=lvl1_code)
+        except IUCNHabitatClassification.DoesNotExist:
+            return createResponse400(f"Unknown IUCN level 1 habitat code: {lvl1_code}."), None
+
+        try:
+            lvl2 = IUCNHabitatClassification.objects.get(level=IUCNHabitatClassification.LEVEL_2, code=lvl2_code)
+        except IUCNHabitatClassification.DoesNotExist:
+            return createResponse400(f"Unknown IUCN level 2 habitat code: {lvl2_code}."), None
+
+        return None, {"iucn_habitat_lvl1": lvl1, "iucn_habitat_lvl2": lvl2}
 
     @staticmethod
     def validate_data_and_permissions(data, request):
@@ -1663,7 +1706,7 @@ class PostViewValidation:
         return media_obj
 
     @staticmethod
-    def set_geoprivacy_kwargs(data, privacy_setting, kwargs):
+    def set_geoprivacy_kwargs(data, privacy_setting, kwargs, manual_habitat_kwargs):
         # Exact location of the encounter
         latitude = data.get("latitude")
         longitude = data.get("longitude")
@@ -1678,6 +1721,7 @@ class PostViewValidation:
                 habitat_kwargs = PostViewValidation.resolve_habitat_kwargs(
                     latitude,
                     longitude,
+                    manual_habitat_kwargs,
                 )
                 kwargs.update(habitat_kwargs)
             except Exception as e:
@@ -1775,6 +1819,10 @@ class PostViewValidation:
 
     @staticmethod
     def validate_and_extract_data(data, request):
+        manual_error, manual_habitat_kwargs = PostViewValidation.validate_manual_habitat_codes(data)
+        if manual_error:
+            return manual_error, None
+
         # Extract required data
         encounter_datetime = data.get("encounterDatetime")
         privacy_setting = data.get("privacySetting")
@@ -1829,7 +1877,9 @@ class PostViewValidation:
             )
 
         # Set geoprivacy and optional keyword arguments
-        PostViewValidation.set_geoprivacy_kwargs(data, privacy_setting, kwargs)
+        PostViewValidation.set_geoprivacy_kwargs(
+            data, privacy_setting, kwargs, manual_habitat_kwargs=manual_habitat_kwargs
+        )
         PostViewValidation.set_optional_kwargs(data, kwargs)
 
         return None, kwargs
@@ -1867,6 +1917,14 @@ class PostViewValidation:
             "userId": serializers.IntegerField(
                 required=False,
                 help_text="Authenticated staff only: specify user ID to create post on behalf of. Returns 403 if unauthenticated or non-staff.",
+            ),
+            "iucn_habitat_lvl1_code": serializers.IntegerField(
+                required=False,
+                help_text="Manual IUCN Level 1 habitat code; must be provided together with iucn_habitat_lvl2_code",
+            ),
+            "iucn_habitat_lvl2_code": serializers.IntegerField(
+                required=False,
+                help_text="Manual IUCN Level 2 habitat code; must be provided together with iucn_habitat_lvl1_code",
             ),
         },
     ),
@@ -2292,6 +2350,14 @@ def create_media(media_bytes, content_hash, request, is_video=False):
             "accuracyMeters": serializers.FloatField(),
             "encounterDatetime": serializers.DateTimeField(),
             "geocodedLocationCountry": serializers.CharField(),
+            "iucn_habitat_lvl1_code": serializers.IntegerField(
+                required=False,
+                help_text="Manual IUCN Level 1 habitat code; must be provided together with iucn_habitat_lvl2_code",
+            ),
+            "iucn_habitat_lvl2_code": serializers.IntegerField(
+                required=False,
+                help_text="Manual IUCN Level 2 habitat code; must be provided together with iucn_habitat_lvl1_code",
+            ),
         },
     ),
     responses={200: None, 400: None, 403: None, 404: None},
@@ -2326,6 +2392,20 @@ class EditPostView(
                 status=status.HTTP_403_FORBIDDEN,
                 data={"error": "You do not have permission to edit this post."},
             )
+
+        manual_error, manual_habitat_kwargs = PostViewValidation.validate_manual_habitat_codes(data)
+        if manual_error:
+            return manual_error
+
+        has_location = data.get("latitude") is not None or data.get("longitude") is not None
+        codes_only_fields = {"postId", "iucn_habitat_lvl1_code", "iucn_habitat_lvl2_code"}
+        if (
+            manual_habitat_kwargs is not None
+            and not has_location
+            and set(data.keys()) <= codes_only_fields
+        ):
+            MediaPost.objects.filter(id=data.get("postId")).update(**manual_habitat_kwargs)
+            return Response(status=status.HTTP_200_OK)
 
         error_response, kwargs = PostViewValidation.validate_and_extract_data(data, request)
         if error_response:
