@@ -2,11 +2,18 @@
 # See LICENSE file in the repository root for full license text.
 """API views for querying IUCN habitat classification and GeoNames place data."""
 
+import logging
+
 from django.contrib.gis.geos import Point
 from django.db import connection
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from siteapps.socialmedia import iucn_habitat_utils
+from siteapps.socialmedia.iucn_habitat_utils import HabitatOutOfCoverageError
+
+logger = logging.getLogger(__name__)
 
 
 class HabitatTypeByCoordinateView(APIView):
@@ -35,38 +42,22 @@ class HabitatTypeByCoordinateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Create a point geometry (ST_Point expects lon, lat order)
-        point_wkt = f"POINT({lon} {lat})"
-
-        # Query both level 1 and level 2 rasters
-        with connection.cursor() as cursor:
-            # Query level 1 habitat
-            cursor.execute(
-                """
-                SELECT ST_Value(rast, ST_SetSRID(ST_GeomFromText(%s), 4326)) AS habitat_lvl1
-                FROM iucn_habitat_lvl1
-                WHERE ST_Intersects(rast, ST_SetSRID(ST_GeomFromText(%s), 4326))
-                LIMIT 1
-            """,
-                [point_wkt, point_wkt],
+        try:
+            lookup = iucn_habitat_utils.get_iucn_habitat_codes(lat, lon)
+        except HabitatOutOfCoverageError:
+            logger.error("Habitat lookup requested outside supported coverage: (%s, %s)", lat, lon)
+            return Response(
+                {
+                    "error": "Sighting location is outside the supported habitat lookup area (US and Canada).",
+                    "code": "habitat_out_of_coverage",
+                    "latitude": lat,
+                    "longitude": lon,
+                },
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
-            lvl1_result = cursor.fetchone()
-            lvl1_value = int(lvl1_result[0]) if lvl1_result and lvl1_result[0] is not None else None
-
-            # Query level 2 habitat
-            cursor.execute(
-                """
-                SELECT ST_Value(rast, ST_SetSRID(ST_GeomFromText(%s), 4326)) AS habitat_lvl2
-                FROM iucn_habitat_lvl2
-                WHERE ST_Intersects(rast, ST_SetSRID(ST_GeomFromText(%s), 4326))
-                LIMIT 1
-            """,
-                [point_wkt, point_wkt],
-            )
-
-            lvl2_result = cursor.fetchone()
-            lvl2_value = int(lvl2_result[0]) if lvl2_result and lvl2_result[0] is not None else None
+        lvl1_value = lookup["iucn_habitat_lvl1_code"]
+        lvl2_value = lookup["iucn_habitat_lvl2_code"]
 
         # Map habitat codes to names (based on IUCN classification scheme)
         habitat_data = {

@@ -10,6 +10,25 @@ from django.db import connection
 
 logger = logging.getLogger(__name__)
 
+SUPPORTED_HABITAT_BBOX = {
+    "min_latitude": 18.0,
+    "max_latitude": 84.0,
+    "min_longitude": -180.0,
+    "max_longitude": -52.0,
+}
+
+
+class HabitatOutOfCoverageError(Exception):
+    """Raised when coordinates are outside the supported habitat lookup area."""
+
+
+def is_within_habitat_coverage(latitude, longitude):
+    """Return whether coordinates fall within the inclusive supported habitat bbox."""
+    return (
+        SUPPORTED_HABITAT_BBOX["min_latitude"] <= latitude <= SUPPORTED_HABITAT_BBOX["max_latitude"]
+        and SUPPORTED_HABITAT_BBOX["min_longitude"] <= longitude <= SUPPORTED_HABITAT_BBOX["max_longitude"]
+    )
+
 
 def get_iucn_habitat_codes(latitude, longitude):
     """
@@ -25,6 +44,9 @@ def get_iucn_habitat_codes(latitude, longitude):
             - iucn_habitat_lvl2_code: Level 2 habitat code (int or None)
             - iucn_habitat_lvl1_name: Level 1 habitat name (str or None)
             - iucn_habitat_lvl2_name: Level 2 habitat name (str or None)
+
+    Raises:
+        HabitatOutOfCoverageError: If coordinates are outside the supported habitat bbox.
     """
     if latitude is None or longitude is None:
         return {
@@ -34,15 +56,10 @@ def get_iucn_habitat_codes(latitude, longitude):
             "iucn_habitat_lvl2_name": None,
         }
 
-    # Validate coordinates
-    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
-        logger.warning(f"Invalid coordinates for habitat lookup: ({latitude}, {longitude})")
-        return {
-            "iucn_habitat_lvl1_code": None,
-            "iucn_habitat_lvl2_code": None,
-            "iucn_habitat_lvl1_name": None,
-            "iucn_habitat_lvl2_name": None,
-        }
+    if not is_within_habitat_coverage(latitude, longitude):
+        raise HabitatOutOfCoverageError(
+            f"Coordinates ({latitude}, {longitude}) are outside the supported habitat lookup area (US and Canada)."
+        )
 
     result = {
         "iucn_habitat_lvl1_code": None,
