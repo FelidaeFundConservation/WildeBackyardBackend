@@ -9,6 +9,16 @@ DB_NAME="wildebackyard"
 DB_USER="jnovak"
 DB_HOST="localhost"
 
+# US+Canada
+# coverage bbox (WGS84 / SRID 4326)
+BBOX_MIN_LON="-180"
+BBOX_MIN_LAT="18"
+BBOX_MAX_LON="-52"
+BBOX_MAX_LAT="84"
+
+CLIP_DIR="$(mktemp -d)"
+trap 'rm -rf "$CLIP_DIR"' EXIT
+
 echo "=== IUCN Habitat Raster Import ==="
 echo ""
 echo "This will load ~4GB of raster data into PostgreSQL."
@@ -49,9 +59,14 @@ if [ "$CONFIRM" = "yes" ]; then
     echo "Size: 1.9GB"
     echo "Started: $(date)"
 
-    cd "$RASTER_DIR"
+    CLIPPED_LVL1="$CLIP_DIR/iucn_habitatclassification_composite_lvl1_ver003_trimmed.tif"
+    echo "Clipping Level 1 raster to supported bbox ($BBOX_MIN_LON $BBOX_MIN_LAT $BBOX_MAX_LON $BBOX_MAX_LAT)..."
+    gdalwarp -te "$BBOX_MIN_LON" "$BBOX_MIN_LAT" "$BBOX_MAX_LON" "$BBOX_MAX_LAT" \
+        "$RASTER_DIR/iucn_habitatclassification_composite_lvl1_ver003.tif" \
+        "$CLIPPED_LVL1"
+
     raster2pgsql -s 4326 -I -C -M -t 100x100 \
-        iucn_habitatclassification_composite_lvl1_ver003.tif \
+        "$CLIPPED_LVL1" \
         public.iucn_habitat_lvl1 | \
         psql -h $DB_HOST -U $DB_USER -d $DB_NAME
 
@@ -85,9 +100,14 @@ if [ "$CONFIRM2" = "yes" ]; then
     echo "Size: 2.4GB"
     echo "Started: $(date)"
 
-    cd "$RASTER_DIR"
+    CLIPPED_LVL2="$CLIP_DIR/iucn_habitatclassification_composite_lvl2_ver003_trimmed.tif"
+    echo "Clipping Level 2 raster to supported bbox ($BBOX_MIN_LON $BBOX_MIN_LAT $BBOX_MAX_LON $BBOX_MAX_LAT)..."
+    gdalwarp -te "$BBOX_MIN_LON" "$BBOX_MIN_LAT" "$BBOX_MAX_LON" "$BBOX_MAX_LAT" \
+        "$RASTER_DIR/iucn_habitatclassification_composite_lvl2_ver003.tif" \
+        "$CLIPPED_LVL2"
+
     raster2pgsql -s 4326 -I -C -M -t 100x100 \
-        iucn_habitatclassification_composite_lvl2_ver003.tif \
+        "$CLIPPED_LVL2" \
         public.iucn_habitat_lvl2 | \
         psql -h $DB_HOST -U $DB_USER -d $DB_NAME
 
