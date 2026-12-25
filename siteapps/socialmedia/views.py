@@ -1611,8 +1611,6 @@ class PostViewValidation:
         from siteapps.socialmedia.iucn_habitat_utils import get_iucn_habitat_codes
 
         habitat_data = get_iucn_habitat_codes(latitude, longitude)
-        if not habitat_data:
-            return {}
 
         habitat_kwargs = {}
         for field, code_key, level in (

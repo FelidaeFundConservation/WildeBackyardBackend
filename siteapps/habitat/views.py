@@ -11,11 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from siteapps.socialmedia import iucn_habitat_utils
-from siteapps.socialmedia.iucn_habitat_utils import (
-    SUPPORTED_HABITAT_BBOX,
-    HabitatOutOfCoverageError,
-    is_within_habitat_coverage,
-)
+from siteapps.socialmedia.iucn_habitat_utils import HabitatOutOfCoverageError
 
 logger = logging.getLogger(__name__)
 

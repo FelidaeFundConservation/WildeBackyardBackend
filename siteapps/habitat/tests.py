@@ -5,7 +5,7 @@ from unittest.mock import patch
 from django.test import SimpleTestCase
 from rest_framework.test import APIClient
 
-from siteapps.habitat.views import is_within_habitat_coverage
+from siteapps.socialmedia.iucn_habitat_utils import is_within_habitat_coverage
 
 
 class HabitatCoverageTestCase(SimpleTestCase):
