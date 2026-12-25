@@ -8,7 +8,7 @@ Global habitat classification data from:
 - **Citation**: Jung, Martin et al. (2020). "A global map of terrestrial habitat types" (Version 003)
 - **Source**: [Zenodo DOI: 10.5281/zenodo.3827110](http://doi.org/10.5281/zenodo.3827110)
 - **Resolution**: ~100m at equator (0.0009 degrees)
-- **Coverage**: Global terrestrial areas
+- **Coverage**: United States and Canada only.
 - **SRID**: 4326 (WGS84)
 
 ## Database Setup
@@ -18,7 +18,7 @@ Global habitat classification data from:
 sudo apt install gdal-bin postgis
 ```
 
-### Loading Rasters into PostGIS
+### Loading Rasters into PostGIS (Trimmed Import)
 
 The TIF rasters must be loaded into PostgreSQL using `raster2pgsql`:
 
@@ -85,17 +85,27 @@ GET /v1/habitat/api/query/?lat=37.7749&lon=-122.4194
   "latitude": 37.7749,
   "longitude": -122.4194,
   "habitatLevel1": {
-    "code": 10,
-    "name": "Artificial/Terrestrial"
+    "code": 100,
+    "name": "Forest"
   },
   "habitatLevel2": {
-    "code": 145,
-    "name": "Habitat code 145"
+    "code": 101,
+    "name": "Forest - Boreal"
   }
 }
 ```
 
-**Error Response (out of bounds):**
+**Error Response (HTTP 422, outside supported coverage):**
+```json
+{
+  "error": "Sighting location is outside the supported habitat lookup area (US and Canada).",
+  "code": "habitat_out_of_coverage",
+  "latitude": 10.0,
+  "longitude": 10.0
+}
+```
+
+**Error Response (HTTP 400, invalid or out-of-bounds coordinates):**
 ```json
 {
   "error": "Coordinates out of bounds. Lat must be -90 to 90, Lon must be -180 to 180."
